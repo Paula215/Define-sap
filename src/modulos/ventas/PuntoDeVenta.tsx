@@ -1,0 +1,343 @@
+import { useMemo, useState } from 'react'
+import { useMutation, useQuery } from '@tanstack/react-query'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Encabezado } from '@/componentes/Layout'
+import { Boton } from '@/componentes/Boton'
+import { CampoTexto, CampoSelect, CampoArea } from '@/componentes/Campos'
+import { Aviso } from '@/componentes/Aviso'
+import { Cargando } from '@/componentes/Cargando'
+import { money } from '@/lib/formato'
+import { mensajeError } from '@/lib/errores'
+import { listarServicios, categoriasDe } from '@/modulos/servicios/api'
+import { SelectorClienta } from './SelectorClienta'
+import {
+  METODOS_PAGO,
+  registrarVenta,
+  type ItemCarrito,
+  type MetodoPago,
+  type Venta,
+} from './api'
+
+export function PuntoDeVenta() {
+  const navigate = useNavigate()
+  const [params] = useSearchParams()
+
+  const [busqueda, setBusqueda] = useState('')
+  const [categoria, setCategoria] = useState('')
+  const [carrito, setCarrito] = useState<ItemCarrito[]>([])
+  const [clientaId, setClientaId] = useState<string | null>(params.get('clienta'))
+  const [clientaNombre, setClientaNombre] = useState('')
+  const [electronica, setElectronica] = useState(true) // por defecto: boleta electrónica
+  const [metodoPago, setMetodoPago] = useState<MetodoPago>('Yape')
+  const [descuento, setDescuento] = useState('')
+  const [adelanto, setAdelanto] = useState('')
+  const [notas, setNotas] = useState('')
+  const [error, setError] = useState<string | null>(null)
+
+  const { data: servicios, isPending } = useQuery({
+    queryKey: ['servicios'],
+    queryFn: () => listarServicios(),
+  })
+
+  const activos = useMemo(() => (servicios ?? []).filter((s) => s.activo), [servicios])
+  const categorias = useMemo(() => categoriasDe(activos), [activos])
+
+  const visibles = useMemo(() => {
+    const texto = busqueda.trim().toLowerCase()
+    return activos.filter(
+      (s) =>
+        (!categoria || s.tipo === categoria) &&
+        (!texto ||
+          s.descripcion.toLowerCase().includes(texto) ||
+          s.codigo.toLowerCase().includes(texto)),
+    )
+  }, [activos, busqueda, categoria])
+
+  const subtotal = carrito.reduce((suma, i) => suma + i.precio * i.cantidad, 0)
+  const desc = Number(descuento) || 0
+  const adel = Number(adelanto) || 0
+  const total = Math.max(subtotal - desc, 0)
+  const saldo = Math.max(total - adel, 0)
+
+  const agregar = (s: { id: string; descripcion: string; precio: number }) => {
+    setCarrito((prev) => {
+      const existente = prev.find((i) => i.servicio_id === s.id)
+      if (existente) {
+        return prev.map((i) =>
+          i.clave === existente.clave ? { ...i, cantidad: i.cantidad + 1 } : i,
+        )
+      }
+      return [
+        ...prev,
+        {
+          clave: crypto.randomUUID(),
+          servicio_id: s.id,
+          descripcion: s.descripcion,
+          precio: Number(s.precio),
+          cantidad: 1,
+        },
+      ]
+    })
+  }
+
+  const actualizar = (clave: string, cambios: Partial<ItemCarrito>) =>
+    setCarrito((prev) => prev.map((i) => (i.clave === clave ? { ...i, ...cambios } : i)))
+
+  const quitar = (clave: string) => setCarrito((prev) => prev.filter((i) => i.clave !== clave))
+
+  const registrar = useMutation({
+    mutationFn: () =>
+      registrarVenta(
+        {
+          tipo_comprobante: electronica ? 'electronica' : 'interna',
+          metodo_pago: metodoPago,
+          clienta_id: clientaId,
+          clienta_nombre: clientaNombre,
+          descuento: desc,
+          adelanto: adel,
+          notas,
+        },
+        carrito,
+      ),
+    onSuccess: (venta: Venta) => navigate(`/ventas/${venta.id}?nueva=1`),
+    onError: (e) => setError(mensajeError(e)),
+  })
+
+  const puedeRegistrar = carrito.length > 0 && desc <= subtotal && adel <= total
+
+  return (
+    <>
+      <Encabezado titulo="Nueva venta" descripcion="Registra la atención y emite el comprobante" />
+
+      {error && (
+        <Aviso tono="error" className="mb-4">
+          {error}
+        </Aviso>
+      )}
+
+      <div className="grid gap-5 lg:grid-cols-5">
+        {/* Catálogo */}
+        <div className="lg:col-span-3">
+          <div className="mb-3 flex flex-col gap-3 sm:flex-row">
+            <div className="flex-1">
+              <CampoTexto
+                placeholder="Buscar servicio…"
+                value={busqueda}
+                onChange={(e) => setBusqueda(e.target.value)}
+              />
+            </div>
+            <div className="sm:w-56">
+              <CampoSelect value={categoria} onChange={(e) => setCategoria(e.target.value)}>
+                <option value="">Todas las categorías</option>
+                {categorias.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </CampoSelect>
+            </div>
+          </div>
+
+          {isPending ? (
+            <Cargando />
+          ) : (
+            <div className="grid max-h-[28rem] gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
+              {visibles.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => agregar(s)}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-gris bg-white px-3 py-3 text-left transition-colors hover:border-morado hover:bg-lila-suave"
+                >
+                  <span>
+                    <span className="block text-sm font-medium">{s.descripcion}</span>
+                    <span className="block text-xs text-plomo/50">{s.tipo}</span>
+                  </span>
+                  <span className="shrink-0 text-sm font-semibold text-morado">
+                    {money(s.precio)}
+                  </span>
+                </button>
+              ))}
+              {visibles.length === 0 && (
+                <p className="col-span-full py-6 text-center text-sm text-plomo/60">
+                  Ningún servicio coincide con la búsqueda.
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Carrito y datos del comprobante */}
+        <div className="space-y-4 lg:col-span-2">
+          <section className="rounded-xl border border-gris bg-white p-4">
+            <h2 className="mb-3 font-display text-lg text-morado">Detalle</h2>
+
+            {carrito.length === 0 ? (
+              <p className="py-4 text-center text-sm text-plomo/60">
+                Toca un servicio del catálogo para agregarlo.
+              </p>
+            ) : (
+              <ul className="space-y-3">
+                {carrito.map((i) => (
+                  <li key={i.clave} className="border-b border-gris pb-3 last:border-0 last:pb-0">
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="text-sm font-medium">{i.descripcion}</span>
+                      <button
+                        type="button"
+                        onClick={() => quitar(i.clave)}
+                        className="text-xs text-red-600 hover:underline"
+                      >
+                        Quitar
+                      </button>
+                    </div>
+                    <div className="mt-2 flex items-end gap-2">
+                      <label className="flex-1">
+                        <span className="mb-0.5 block text-xs text-plomo/60">Precio (S/)</span>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          value={i.precio}
+                          onChange={(e) =>
+                            actualizar(i.clave, { precio: Number(e.target.value) || 0 })
+                          }
+                          className="w-full rounded-lg border border-gris px-2 py-1.5 text-sm focus:border-morado focus:ring-1 focus:ring-morado focus:outline-none"
+                        />
+                      </label>
+                      <label className="w-20">
+                        <span className="mb-0.5 block text-xs text-plomo/60">Cant.</span>
+                        <input
+                          type="number"
+                          min="1"
+                          step="1"
+                          value={i.cantidad}
+                          onChange={(e) =>
+                            actualizar(i.clave, { cantidad: Math.max(1, Number(e.target.value) || 1) })
+                          }
+                          className="w-full rounded-lg border border-gris px-2 py-1.5 text-sm focus:border-morado focus:ring-1 focus:ring-morado focus:outline-none"
+                        />
+                      </label>
+                      <span className="pb-1.5 text-sm font-semibold">
+                        {money(i.precio * i.cantidad)}
+                      </span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section className="space-y-3 rounded-xl border border-gris bg-white p-4">
+            <div>
+              <span className="mb-1 block text-sm font-medium">Clienta</span>
+              <SelectorClienta
+                clientaId={clientaId}
+                onSeleccionar={(c) => {
+                  setClientaId(c?.id ?? null)
+                  setClientaNombre(c?.nombre ?? '')
+                }}
+              />
+            </div>
+
+            <CampoSelect
+              etiqueta="Método de pago"
+              value={metodoPago}
+              onChange={(e) => setMetodoPago(e.target.value as MetodoPago)}
+            >
+              {METODOS_PAGO.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </CampoSelect>
+
+            <div className="grid grid-cols-2 gap-3">
+              <CampoTexto
+                etiqueta="Descuento (S/)"
+                type="number"
+                step="0.01"
+                min="0"
+                value={descuento}
+                onChange={(e) => setDescuento(e.target.value)}
+                error={desc > subtotal ? 'Mayor que el subtotal' : undefined}
+              />
+              <CampoTexto
+                etiqueta="Adelanto (S/)"
+                type="number"
+                step="0.01"
+                min="0"
+                value={adelanto}
+                onChange={(e) => setAdelanto(e.target.value)}
+                error={adel > total ? 'Mayor que el total' : undefined}
+              />
+            </div>
+
+            <CampoArea etiqueta="Notas (opcional)" rows={2} value={notas} onChange={(e) => setNotas(e.target.value)} />
+
+            {/* Switch de comprobante — activo por defecto */}
+            <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-morado/30 bg-lila-suave px-3 py-3">
+              <input
+                type="checkbox"
+                checked={electronica}
+                onChange={(e) => setElectronica(e.target.checked)}
+                className="mt-0.5 h-5 w-5 accent-[#511f52]"
+              />
+              <span className="text-sm">
+                <span className="block font-medium text-morado">
+                  {electronica ? 'Boleta electrónica (SUNAT)' : 'Boleta interna'}
+                </span>
+                <span className="block text-xs text-plomo/70">
+                  {electronica
+                    ? 'Se enviará a SUNAT y quedará como pendiente hasta su aceptación.'
+                    : 'No se envía a SUNAT. Suma a los ingresos y se puede filtrar aparte en reportes.'}
+                </span>
+              </span>
+            </label>
+
+            <dl className="space-y-1 border-t border-gris pt-3 text-sm">
+              <Linea etiqueta="Subtotal" valor={subtotal} />
+              {desc > 0 && <Linea etiqueta="Descuento" valor={-desc} />}
+              <Linea etiqueta="Total" valor={total} destacado />
+              {adel > 0 && (
+                <>
+                  <Linea etiqueta="Adelanto" valor={-adel} />
+                  <Linea etiqueta="Saldo pendiente" valor={saldo} destacado />
+                </>
+              )}
+            </dl>
+
+            <Boton
+              tamaño="grande"
+              className="w-full"
+              disabled={!puedeRegistrar}
+              cargando={registrar.isPending}
+              onClick={() => {
+                setError(null)
+                registrar.mutate()
+              }}
+            >
+              Registrar {electronica ? 'boleta electrónica' : 'boleta interna'}
+            </Boton>
+          </section>
+        </div>
+      </div>
+    </>
+  )
+}
+
+function Linea({
+  etiqueta,
+  valor,
+  destacado = false,
+}: {
+  etiqueta: string
+  valor: number
+  destacado?: boolean
+}) {
+  return (
+    <div className={`flex justify-between ${destacado ? 'text-base font-semibold text-morado' : ''}`}>
+      <dt>{etiqueta}</dt>
+      <dd>{money(valor)}</dd>
+    </div>
+  )
+}

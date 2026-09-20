@@ -1,0 +1,161 @@
+import { useQuery } from '@tanstack/react-query'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Boton } from '@/componentes/Boton'
+import { Aviso } from '@/componentes/Aviso'
+import { Cargando } from '@/componentes/Cargando'
+import { BadgeSunat } from '@/componentes/Badge'
+import { fechaHora, money, numeroComprobante } from '@/lib/formato'
+import { mensajeError } from '@/lib/errores'
+import { obtenerVenta, obtenerConfigNegocio } from './api'
+
+export function PaginaComprobante() {
+  const { id = '' } = useParams()
+  const [params] = useSearchParams()
+  const navigate = useNavigate()
+  const esNueva = params.get('nueva') === '1'
+
+  const { data: venta, isPending, error } = useQuery({
+    queryKey: ['venta', id],
+    queryFn: () => obtenerVenta(id),
+    enabled: Boolean(id),
+  })
+
+  const { data: config } = useQuery({
+    queryKey: ['config-negocio'],
+    queryFn: obtenerConfigNegocio,
+  })
+
+  if (isPending) return <Cargando />
+  if (error || !venta) return <Aviso tono="error">{mensajeError(error)}</Aviso>
+
+  const electronica = venta.tipo_comprobante === 'electronica'
+
+  return (
+    <>
+      <div className="no-imprimir mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-2">
+          <Boton variante="secundario" onClick={() => navigate('/ventas')}>
+            Comprobantes
+          </Boton>
+          <Boton variante="secundario" onClick={() => navigate('/ventas/nueva')}>
+            Nueva venta
+          </Boton>
+        </div>
+        <Boton onClick={() => window.print()}>Imprimir</Boton>
+      </div>
+
+      {esNueva && (
+        <Aviso tono="exito" className="no-imprimir mb-5" titulo="Venta registrada">
+          {electronica
+            ? 'La boleta quedó pendiente de envío a SUNAT. El Agente Define la enviará y el estado se actualizará aquí.'
+            : 'Boleta interna registrada. Suma a los ingresos y no se envía a SUNAT.'}
+        </Aviso>
+      )}
+
+      {/* Comprobante — formato ticket */}
+      <article className="mx-auto max-w-sm rounded-xl border border-gris bg-white px-6 py-6 text-sm print:max-w-none print:border-0 print:shadow-none">
+        <header className="border-b border-dashed border-gris pb-4 text-center">
+          <p className="font-display text-2xl text-morado">Define</p>
+          <p className="text-[11px] tracking-widest text-plomo/60 uppercase">Belleza Integral</p>
+          {config?.razon_social && <p className="mt-2 text-xs">{config.razon_social}</p>}
+          {config?.ruc && <p className="text-xs">RUC {config.ruc}</p>}
+          {config?.direccion && <p className="text-xs text-plomo/70">{config.direccion}</p>}
+
+          <p className="mt-3 font-semibold">
+            {electronica ? 'BOLETA DE VENTA ELECTRÓNICA' : 'COMPROBANTE INTERNO'}
+          </p>
+          <p className="font-mono text-base">{numeroComprobante(venta.serie, venta.numero)}</p>
+        </header>
+
+        <dl className="space-y-1 border-b border-dashed border-gris py-3 text-xs">
+          <div className="flex justify-between">
+            <dt className="text-plomo/60">Fecha</dt>
+            <dd>{fechaHora(venta.fecha)}</dd>
+          </div>
+          <div className="flex justify-between gap-3">
+            <dt className="text-plomo/60">Clienta</dt>
+            <dd className="text-right">{venta.clienta_nombre}</dd>
+          </div>
+          <div className="flex justify-between">
+            <dt className="text-plomo/60">Pago</dt>
+            <dd>{venta.metodo_pago}</dd>
+          </div>
+        </dl>
+
+        <table className="w-full py-3 text-xs">
+          <thead>
+            <tr className="border-b border-gris text-left text-plomo/60">
+              <th className="py-1.5 font-medium">Servicio</th>
+              <th className="py-1.5 text-center font-medium">Cant.</th>
+              <th className="py-1.5 text-right font-medium">Importe</th>
+            </tr>
+          </thead>
+          <tbody>
+            {venta.venta_items.map((i) => (
+              <tr key={i.id} className="border-b border-gris/60 last:border-0">
+                <td className="py-1.5">{i.descripcion}</td>
+                <td className="py-1.5 text-center">{i.cantidad}</td>
+                <td className="py-1.5 text-right">{money(i.subtotal)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        <dl className="space-y-1 border-t border-dashed border-gris pt-3">
+          <Fila etiqueta="Subtotal" valor={money(venta.subtotal)} />
+          {Number(venta.descuento) > 0 && (
+            <Fila etiqueta="Descuento" valor={`- ${money(venta.descuento)}`} />
+          )}
+          <Fila etiqueta="TOTAL" valor={money(venta.total)} destacado />
+          {Number(venta.adelanto) > 0 && (
+            <>
+              <Fila etiqueta="Adelanto" valor={`- ${money(venta.adelanto)}`} />
+              <Fila etiqueta="Saldo pendiente" valor={money(venta.saldo)} destacado />
+            </>
+          )}
+        </dl>
+
+        {venta.notas && <p className="mt-3 text-xs text-plomo/70">{venta.notas}</p>}
+
+        <footer className="mt-4 border-t border-dashed border-gris pt-3 text-center text-[11px] text-plomo/60">
+          {/* Nuevo RUS: el total es el valor de venta, sin desglose de IGV. */}
+          <p>Monto total sin discriminación de IGV — Régimen Nuevo RUS.</p>
+          {electronica && (
+            <p className="mt-1">
+              Representación impresa de la boleta de venta electrónica. Consulte su comprobante en
+              sunat.gob.pe
+            </p>
+          )}
+          <p className="mt-2">¡Gracias por su preferencia!</p>
+        </footer>
+      </article>
+
+      <div className="no-imprimir mt-5 text-center">
+        <span className="text-xs text-plomo/60">Estado SUNAT: </span>
+        <BadgeSunat estado={venta.estado_sunat} />
+        {venta.sunat_error && (
+          <Aviso tono="error" className="mx-auto mt-3 max-w-sm">
+            {venta.sunat_error}
+          </Aviso>
+        )}
+      </div>
+    </>
+  )
+}
+
+function Fila({
+  etiqueta,
+  valor,
+  destacado = false,
+}: {
+  etiqueta: string
+  valor: string
+  destacado?: boolean
+}) {
+  return (
+    <div className={`flex justify-between ${destacado ? 'text-base font-bold text-morado' : 'text-xs'}`}>
+      <dt>{etiqueta}</dt>
+      <dd>{valor}</dd>
+    </div>
+  )
+}

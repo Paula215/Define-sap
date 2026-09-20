@@ -1,0 +1,65 @@
+@import "tailwindcss";
+
+/* ---------------------------------------------------------------------------
+   Identidad de marca Define — Belleza Integral
+   Colores y tipografías tomados del sitio público (Define-Website).
+--------------------------------------------------------------------------- */
+@theme {
+  --color-morado: #511f52;
+  --color-morado-claro: #7a3b7c;
+  --color-morado-oscuro: #3b1640;
+  --color-lila: #efe1f2;
+  --color-lila-suave: #f8f1fa;
+  --color-navbar: #ebe8f3;
+  --color-hueso: #f2f2f2;
+  --color-gris: #e5e5e5;
+  --color-plomo: #4b4b4b;
+
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Vidaloka", ui-serif, Georgia, serif;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-hueso text-plomo font-sans antialiased;
+  }
+
+  h1, h2, h3 {
+    @apply font-display text-morado;
+  }
+
+  /* Controles cómodos al tacto en tablet y celular */
+  input, select, textarea, button {
+    @apply text-base;
+  }
+
+  /* Oculta las flechas de los campos numéricos: los montos se escriben */
+  input[type="number"]::-webkit-outer-spin-button,
+  input[type="number"]::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  input[type="number"] {
+    -moz-appearance: textfield;
+  }
+}
+
+/* --------------------------------------------------------------- impresión */
+@media print {
+  .no-imprimir {
+    display: none !important;
+  }
+  .solo-impresion {
+    display: block !important;
+  }
+  body {
+    background: white;
+  }
+  @page {
+    margin: 10mm;
+  }
+}
