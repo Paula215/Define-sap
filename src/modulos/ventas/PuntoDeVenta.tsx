@@ -30,7 +30,6 @@ export function PuntoDeVenta() {
   const [electronica, setElectronica] = useState(true) // por defecto: boleta electrónica
   const [metodoPago, setMetodoPago] = useState<MetodoPago>('Yape')
   const [descuento, setDescuento] = useState('')
-  const [adelanto, setAdelanto] = useState('')
   const [notas, setNotas] = useState('')
   const [error, setError] = useState<string | null>(null)
 
@@ -55,9 +54,7 @@ export function PuntoDeVenta() {
 
   const subtotal = carrito.reduce((suma, i) => suma + i.precio * i.cantidad, 0)
   const desc = Number(descuento) || 0
-  const adel = Number(adelanto) || 0
   const total = Math.max(subtotal - desc, 0)
-  const saldo = Math.max(total - adel, 0)
 
   const agregar = (s: { id: string; descripcion: string; precio: number }) => {
     setCarrito((prev) => {
@@ -94,7 +91,6 @@ export function PuntoDeVenta() {
           clienta_id: clientaId,
           clienta_nombre: clientaNombre,
           descuento: desc,
-          adelanto: adel,
           notas,
         },
         carrito,
@@ -103,7 +99,7 @@ export function PuntoDeVenta() {
     onError: (e) => setError(mensajeError(e)),
   })
 
-  const puedeRegistrar = carrito.length > 0 && desc <= subtotal && adel <= total
+  const puedeRegistrar = carrito.length > 0 && desc <= subtotal
 
   return (
     <>
@@ -251,26 +247,15 @@ export function PuntoDeVenta() {
               ))}
             </CampoSelect>
 
-            <div className="grid grid-cols-2 gap-3">
-              <CampoTexto
-                etiqueta="Descuento (S/)"
-                type="number"
-                step="0.01"
-                min="0"
-                value={descuento}
-                onChange={(e) => setDescuento(e.target.value)}
-                error={desc > subtotal ? 'Mayor que el subtotal' : undefined}
-              />
-              <CampoTexto
-                etiqueta="Adelanto (S/)"
-                type="number"
-                step="0.01"
-                min="0"
-                value={adelanto}
-                onChange={(e) => setAdelanto(e.target.value)}
-                error={adel > total ? 'Mayor que el total' : undefined}
-              />
-            </div>
+            <CampoTexto
+              etiqueta="Descuento (S/)"
+              type="number"
+              step="0.01"
+              min="0"
+              value={descuento}
+              onChange={(e) => setDescuento(e.target.value)}
+              error={desc > subtotal ? 'Mayor que el subtotal' : undefined}
+            />
 
             <CampoArea etiqueta="Notas (opcional)" rows={2} value={notas} onChange={(e) => setNotas(e.target.value)} />
 
@@ -298,12 +283,6 @@ export function PuntoDeVenta() {
               <Linea etiqueta="Subtotal" valor={subtotal} />
               {desc > 0 && <Linea etiqueta="Descuento" valor={-desc} />}
               <Linea etiqueta="Total" valor={total} destacado />
-              {adel > 0 && (
-                <>
-                  <Linea etiqueta="Adelanto" valor={-adel} />
-                  <Linea etiqueta="Saldo pendiente" valor={saldo} destacado />
-                </>
-              )}
             </dl>
 
             <Boton

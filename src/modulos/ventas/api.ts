@@ -22,7 +22,6 @@ export type DatosVenta = {
   clienta_id: string | null
   clienta_nombre: string
   descuento: number
-  adelanto: number
   notas: string
 }
 
@@ -39,7 +38,6 @@ export async function registrarVenta(datos: DatosVenta, items: ItemCarrito[]): P
       clienta_id: datos.clienta_id,
       clienta_nombre: datos.clienta_nombre,
       descuento: datos.descuento,
-      adelanto: datos.adelanto,
       notas: datos.notas,
     },
     p_items: items.map((i) => ({
@@ -61,14 +59,32 @@ export type FiltrosVentas = {
   servicio_id?: string
 }
 
+/**
+ * Perú no observa horario de verano: el desfase con UTC es siempre -05:00.
+ * Sin la zona explícita, Postgres interpreta el límite en UTC y toda venta
+ * posterior a las 7 p.m. de Lima cae fuera del día que le corresponde.
+ */
+const ZONA_PERU = '-05:00'
+
+/** Día siguiente en formato aaaa-mm-dd, para usarlo como límite exclusivo. */
+function diaSiguiente(dia: string): string {
+  const [a, m, d] = dia.split('-').map(Number)
+  const siguiente = new Date(a, m - 1, d + 1)
+  const mes = String(siguiente.getMonth() + 1).padStart(2, '0')
+  const fecha = String(siguiente.getDate()).padStart(2, '0')
+  return `${siguiente.getFullYear()}-${mes}-${fecha}`
+}
+
 export async function listarVentas(filtros: FiltrosVentas = {}) {
   let q = supabase
     .from('ventas')
     .select('*, venta_items(id, descripcion, precio, cantidad, subtotal, servicio_id)')
     .order('fecha', { ascending: false })
 
-  if (filtros.desde) q = q.gte('fecha', `${filtros.desde}T00:00:00`)
-  if (filtros.hasta) q = q.lte('fecha', `${filtros.hasta}T23:59:59`)
+  // El límite superior es exclusivo (00:00 del día siguiente) para no perder
+  // las ventas de los últimos segundos del día.
+  if (filtros.desde) q = q.gte('fecha', `${filtros.desde}T00:00:00${ZONA_PERU}`)
+  if (filtros.hasta) q = q.lt('fecha', `${diaSiguiente(filtros.hasta)}T00:00:00${ZONA_PERU}`)
   if (filtros.tipo_comprobante) q = q.eq('tipo_comprobante', filtros.tipo_comprobante)
   if (filtros.metodo_pago) q = q.eq('metodo_pago', filtros.metodo_pago)
 

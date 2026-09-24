@@ -111,7 +111,7 @@ export function PaginaReportes() {
         <Cargando />
       ) : (
         <>
-          <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <Tarjeta titulo="Ingresos del periodo" valor={money(resumen.total)} destacada />
             <Tarjeta
               titulo="Facturado a SUNAT"
@@ -122,11 +122,6 @@ export function PaginaReportes() {
               titulo="Ventas internas"
               valor={money(resumen.totalInterna)}
               detalle={`${resumen.nInterna} comprobante(s) interno(s)`}
-            />
-            <Tarjeta
-              titulo="Saldos por cobrar"
-              valor={money(resumen.saldos)}
-              detalle={`${resumen.nConSaldo} venta(s) con saldo`}
             />
           </div>
 
@@ -269,8 +264,6 @@ function calcularResumen(
   let totalInterna = 0
   let nElectronica = 0
   let nInterna = 0
-  let saldos = 0
-  let nConSaldo = 0
 
   const categorias = new Map<string, number>()
   const metodos = new Map<string, number>()
@@ -287,16 +280,17 @@ function calcularResumen(
       nInterna++
     }
 
-    if (Number(v.saldo) > 0) {
-      saldos += Number(v.saldo)
-      nConSaldo++
-    }
-
     metodos.set(v.metodo_pago, (metodos.get(v.metodo_pago) ?? 0) + monto)
+
+    // El descuento se aplica a nivel de venta, no de ítem. Se reparte entre los
+    // ítems en proporción a su subtotal; si no, las categorías sumarían el
+    // bruto y descuadrarían contra "Ingresos del periodo".
+    const bruto = v.venta_items.reduce((s, i) => s + Number(i.subtotal), 0)
+    const proporcion = bruto > 0 ? monto / bruto : 0
 
     for (const item of v.venta_items) {
       const cat = (item.servicio_id && categoriaDe.get(item.servicio_id)) || 'OTROS'
-      categorias.set(cat, (categorias.get(cat) ?? 0) + Number(item.subtotal))
+      categorias.set(cat, (categorias.get(cat) ?? 0) + Number(item.subtotal) * proporcion)
     }
   }
 
@@ -306,8 +300,6 @@ function calcularResumen(
     totalInterna,
     nElectronica,
     nInterna,
-    saldos,
-    nConSaldo,
     porCategoria: [...categorias.entries()]
       .map(([categoria, monto]) => ({ categoria, monto: Number(monto.toFixed(2)) }))
       .sort((a, b) => b.monto - a.monto),
