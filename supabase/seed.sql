@@ -33,10 +33,6 @@ from auth.users u
 where u.email in ('recepcion@define.pe', 'duena@define.pe')
 on conflict do nothing;
 
--- Clientas de ejemplo
-insert into public.clientas (nombre, apellido, fecha_nacimiento, telefono, distrito, correo, alergias, enfermedades, servicio_ingreso)
-values
-  ('María', 'Quispe Rojas', '1978-04-12', '999888777', 'San Borja', 'maria@ejemplo.pe', 'Lidocaína', null, 'Microblading'),
-  ('Ana', 'Torres Vega', '1985-11-03', '988777666', 'Surco', null, null, 'Hipotiroidismo', 'Facial Define'),
-  ('Lucía', 'Ramos Díaz', '1992-07-25', '977666555', 'La Molina', 'lucia@ejemplo.pe', null, null, 'Pestañas Lifting')
-on conflict do nothing;
+-- Sin clientas de ejemplo: el estudio trabaja con su padrón real, que se carga
+-- aparte desde el registro histórico. Inventar fichas aquí solo las mezclaba
+-- con las de verdad y había que volver a borrarlas.
