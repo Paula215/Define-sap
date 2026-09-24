@@ -6,6 +6,13 @@ export type ClientaNueva = Database['public']['Tables']['clientas']['Insert']
 export type Evolucion = Database['public']['Tables']['evoluciones']['Row']
 export type EvolucionNueva = Database['public']['Tables']['evoluciones']['Insert']
 
+/**
+ * Tope de filas por consulta. El listado completo se trae de una sola vez: con
+ * unos cientos de fichas no compensa paginar, pero si alguna vez se alcanza el
+ * tope la pantalla lo avisa en lugar de recortar en silencio.
+ */
+export const TOPE_CLIENTAS = 1000
+
 export async function listarClientas(busqueda = ''): Promise<Clienta[]> {
   let q = supabase.from('clientas').select('*').order('nombre')
   const texto = busqueda.trim()
@@ -14,7 +21,7 @@ export async function listarClientas(busqueda = ''): Promise<Clienta[]> {
     const patron = `%${texto}%`
     q = q.or(`nombre.ilike.${patron},apellido.ilike.${patron},telefono.ilike.${patron}`)
   }
-  const { data, error } = await q.limit(200)
+  const { data, error } = await q.limit(TOPE_CLIENTAS)
   if (error) throw error
   return data
 }

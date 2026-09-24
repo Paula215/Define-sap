@@ -11,6 +11,7 @@ import { mensajeError } from '@/lib/errores'
 import { listarServicios, categoriasDe } from '@/modulos/servicios/api'
 import { SelectorClienta } from './SelectorClienta'
 import {
+  EMISION_ELECTRONICA_HABILITADA,
   METODOS_PAGO,
   registrarVenta,
   type ItemCarrito,
@@ -27,7 +28,7 @@ export function PuntoDeVenta() {
   const [carrito, setCarrito] = useState<ItemCarrito[]>([])
   const [clientaId, setClientaId] = useState<string | null>(params.get('clienta'))
   const [clientaNombre, setClientaNombre] = useState('')
-  const [electronica, setElectronica] = useState(true) // por defecto: boleta electrónica
+  const [electronica, setElectronica] = useState(EMISION_ELECTRONICA_HABILITADA)
   const [metodoPago, setMetodoPago] = useState<MetodoPago>('Yape')
   const [descuento, setDescuento] = useState('')
   const [notas, setNotas] = useState('')
@@ -259,25 +260,32 @@ export function PuntoDeVenta() {
 
             <CampoArea etiqueta="Notas (opcional)" rows={2} value={notas} onChange={(e) => setNotas(e.target.value)} />
 
-            {/* Switch de comprobante — activo por defecto */}
-            <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-morado/30 bg-lila-suave px-3 py-3">
-              <input
-                type="checkbox"
-                checked={electronica}
-                onChange={(e) => setElectronica(e.target.checked)}
-                className="mt-0.5 h-5 w-5 accent-[#511f52]"
-              />
-              <span className="text-sm">
-                <span className="block font-medium text-morado">
-                  {electronica ? 'Boleta electrónica (SUNAT)' : 'Boleta interna'}
+            {EMISION_ELECTRONICA_HABILITADA ? (
+              <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-morado/30 bg-lila-suave px-3 py-3">
+                <input
+                  type="checkbox"
+                  checked={electronica}
+                  onChange={(e) => setElectronica(e.target.checked)}
+                  className="mt-0.5 h-5 w-5 accent-[#511f52]"
+                />
+                <span className="text-sm">
+                  <span className="block font-medium text-morado">
+                    {electronica ? 'Boleta electrónica (SUNAT)' : 'Boleta interna'}
+                  </span>
+                  <span className="block text-xs text-plomo/70">
+                    {electronica
+                      ? 'Se enviará a SUNAT y quedará como pendiente hasta su aceptación.'
+                      : 'No se envía a SUNAT. Suma a los ingresos y se puede filtrar aparte en reportes.'}
+                  </span>
                 </span>
-                <span className="block text-xs text-plomo/70">
-                  {electronica
-                    ? 'Se enviará a SUNAT y quedará como pendiente hasta su aceptación.'
-                    : 'No se envía a SUNAT. Suma a los ingresos y se puede filtrar aparte en reportes.'}
-                </span>
-              </span>
-            </label>
+              </label>
+            ) : (
+              <p className="rounded-lg border border-morado/30 bg-lila-suave px-3 py-3 text-xs text-plomo/70">
+                <span className="block font-medium text-morado">Boleta interna</span>
+                La boleta electrónica se emite desde el portal de SUNAT, como hasta ahora. Este
+                comprobante es el registro interno del estudio.
+              </p>
+            )}
 
             <dl className="space-y-1 border-t border-gris pt-3 text-sm">
               <Linea etiqueta="Subtotal" valor={subtotal} />

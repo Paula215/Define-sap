@@ -4,6 +4,21 @@ import type { Database } from '@/tipos/database'
 export type Venta = Database['public']['Tables']['ventas']['Row']
 export type VentaItem = Database['public']['Tables']['venta_items']['Row']
 
+/**
+ * Emisión de boletas electrónicas desde el sistema.
+ *
+ * Hoy el estudio emite sus boletas electrónicas a mano desde el portal de
+ * SUNAT, que lleva su propia numeración de la serie B001. Si el sistema
+ * emitiera también, consumiría números que chocarían con los del portal, así
+ * que el punto de venta solo registra boletas internas (serie INT).
+ *
+ * Al entrar la Fase 2 (Agente Define, envío a SUNAT) se pone en true: eso
+ * devuelve el selector de tipo de comprobante al punto de venta. Antes de
+ * activarlo hay que sembrar config_negocio.correlativo_electronica con el
+ * último número realmente emitido desde el portal.
+ */
+export const EMISION_ELECTRONICA_HABILITADA = false
+
 export type MetodoPago = 'Yape' | 'Plin' | 'Tarjeta' | 'Transferencia' | 'Efectivo'
 export const METODOS_PAGO: MetodoPago[] = ['Yape', 'Plin', 'Tarjeta', 'Transferencia', 'Efectivo']
 

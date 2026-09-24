@@ -7,8 +7,9 @@ import { CampoTexto } from '@/componentes/Campos'
 import { Modal } from '@/componentes/Modal'
 import { Cargando } from '@/componentes/Cargando'
 import { EstadoVacio } from '@/componentes/EstadoVacio'
+import { Aviso } from '@/componentes/Aviso'
 import { edad, fecha, nombreCompleto } from '@/lib/formato'
-import { listarClientas, tieneAlertaMedica } from './api'
+import { listarClientas, tieneAlertaMedica, TOPE_CLIENTAS } from './api'
 import { FormClienta } from './FormClienta'
 
 export function PaginaClientas() {
@@ -35,6 +36,12 @@ export function PaginaClientas() {
           onChange={(e) => setBusqueda(e.target.value)}
         />
       </div>
+
+      {clientas && clientas.length >= TOPE_CLIENTAS && (
+        <Aviso tono="alerta" className="mb-4">
+          Se muestran las primeras {TOPE_CLIENTAS} fichas. Usa el buscador para llegar al resto.
+        </Aviso>
+      )}
 
       {isPending ? (
         <Cargando />

@@ -31,3 +31,6 @@ dist-ssr
 # Supabase
 supabase/.branches
 supabase/.temp
+
+# Importación con datos personales reales de clientas: nunca se versiona.
+supabase/importar_clientas.sql
