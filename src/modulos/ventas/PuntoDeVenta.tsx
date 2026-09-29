@@ -256,8 +256,8 @@ export function PuntoDeVenta() {
                   Historia de la clienta
                 </legend>
                 <p className="-mt-1 text-xs text-plomo/60">
-                  Se anota en su ficha junto con la venta. Si dejas el detalle vacío se registran
-                  los servicios vendidos.
+                  Se anota en su ficha junto con la venta, con el total como presupuesto. Si dejas
+                  el detalle vacío se registran los servicios vendidos.
                 </p>
                 <CampoArea
                   etiqueta="Detalle del tratamiento"
