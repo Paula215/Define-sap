@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Encabezado } from '@/componentes/Layout'
 import { Boton } from '@/componentes/Boton'
@@ -14,6 +14,7 @@ import {
   EMISION_ELECTRONICA_HABILITADA,
   METODOS_PAGO,
   registrarVenta,
+  type DatosEvolucion,
   type ItemCarrito,
   type MetodoPago,
   type Venta,
@@ -21,6 +22,7 @@ import {
 
 export function PuntoDeVenta() {
   const navigate = useNavigate()
+  const qc = useQueryClient()
   const [params] = useSearchParams()
 
   const [busqueda, setBusqueda] = useState('')
@@ -32,6 +34,11 @@ export function PuntoDeVenta() {
   const [metodoPago, setMetodoPago] = useState<MetodoPago>('Yape')
   const [descuento, setDescuento] = useState('')
   const [notas, setNotas] = useState('')
+  const [evolucion, setEvolucion] = useState<DatosEvolucion>({
+    detalle: '',
+    productos: '',
+    observaciones: '',
+  })
   const [error, setError] = useState<string | null>(null)
 
   const { data: servicios, isPending } = useQuery({
@@ -93,10 +100,17 @@ export function PuntoDeVenta() {
           clienta_nombre: clientaNombre,
           descuento: desc,
           notas,
+          evolucion,
         },
         carrito,
       ),
-    onSuccess: (venta: Venta) => navigate(`/ventas/${venta.id}?nueva=1`),
+    onSuccess: (venta: Venta) => {
+      if (venta.clienta_id) {
+        qc.invalidateQueries({ queryKey: ['evoluciones', venta.clienta_id] })
+        qc.invalidateQueries({ queryKey: ['ventas-clienta', venta.clienta_id] })
+      }
+      navigate(`/ventas/${venta.id}?nueva=1`)
+    },
     onError: (e) => setError(mensajeError(e)),
   })
 
@@ -235,6 +249,37 @@ export function PuntoDeVenta() {
                 }}
               />
             </div>
+
+            {clientaId && (
+              <fieldset className="space-y-3 rounded-lg border border-gris p-3">
+                <legend className="px-1 text-sm font-medium text-morado">
+                  Historia de la clienta
+                </legend>
+                <p className="-mt-1 text-xs text-plomo/60">
+                  Se anota en su ficha junto con la venta. Si dejas el detalle vacío se registran
+                  los servicios vendidos.
+                </p>
+                <CampoArea
+                  etiqueta="Detalle del tratamiento"
+                  rows={2}
+                  placeholder={carrito.map((i) => i.descripcion).join(', ')}
+                  value={evolucion.detalle}
+                  onChange={(e) => setEvolucion({ ...evolucion, detalle: e.target.value })}
+                />
+                <CampoArea
+                  etiqueta="Productos usados"
+                  rows={2}
+                  value={evolucion.productos}
+                  onChange={(e) => setEvolucion({ ...evolucion, productos: e.target.value })}
+                />
+                <CampoArea
+                  etiqueta="Observaciones"
+                  rows={2}
+                  value={evolucion.observaciones}
+                  onChange={(e) => setEvolucion({ ...evolucion, observaciones: e.target.value })}
+                />
+              </fieldset>
+            )}
 
             <CampoSelect
               etiqueta="Método de pago"

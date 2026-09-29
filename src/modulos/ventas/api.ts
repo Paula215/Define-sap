@@ -38,6 +38,14 @@ export type DatosVenta = {
   clienta_nombre: string
   descuento: number
   notas: string
+  /** Lo que se anota en la historia de la clienta. Se ignora sin clienta. */
+  evolucion: DatosEvolucion
+}
+
+export type DatosEvolucion = {
+  detalle: string
+  productos: string
+  observaciones: string
 }
 
 /**
@@ -54,6 +62,7 @@ export async function registrarVenta(datos: DatosVenta, items: ItemCarrito[]): P
       clienta_nombre: datos.clienta_nombre,
       descuento: datos.descuento,
       notas: datos.notas,
+      evolucion: datos.evolucion,
     },
     p_items: items.map((i) => ({
       servicio_id: i.servicio_id,
