@@ -276,6 +276,7 @@ export type Database = {
           presupuesto: number | null
           productos: string | null
           updated_at: string
+          venta_id: string | null
         }
         Insert: {
           clienta_id: string
@@ -287,6 +288,7 @@ export type Database = {
           presupuesto?: number | null
           productos?: string | null
           updated_at?: string
+          venta_id?: string | null
         }
         Update: {
           clienta_id?: string
@@ -298,6 +300,7 @@ export type Database = {
           presupuesto?: number | null
           productos?: string | null
           updated_at?: string
+          venta_id?: string | null
         }
         Relationships: [
           {
@@ -305,6 +308,13 @@ export type Database = {
             columns: ["clienta_id"]
             isOneToOne: false
             referencedRelation: "clientas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "evoluciones_venta_id_fkey"
+            columns: ["venta_id"]
+            isOneToOne: false
+            referencedRelation: "ventas"
             referencedColumns: ["id"]
           },
         ]
@@ -669,16 +679,20 @@ export type Database = {
       ventas: {
         Row: {
           adelanto: number
+          anulada_at: string | null
+          anulada_por: string | null
           cdr_ref: string | null
           clienta_dni: string | null
           clienta_id: string | null
           clienta_nombre: string
+          corrige_venta_id: string | null
           created_at: string
           descuento: number
           estado_sunat: string
           fecha: string
           id: string
           metodo_pago: string
+          motivo_anulacion: string | null
           notas: string | null
           numero: number
           saldo: number
@@ -692,16 +706,20 @@ export type Database = {
         }
         Insert: {
           adelanto?: number
+          anulada_at?: string | null
+          anulada_por?: string | null
           cdr_ref?: string | null
           clienta_dni?: string | null
           clienta_id?: string | null
           clienta_nombre: string
+          corrige_venta_id?: string | null
           created_at?: string
           descuento?: number
           estado_sunat?: string
           fecha?: string
           id?: string
           metodo_pago: string
+          motivo_anulacion?: string | null
           notas?: string | null
           numero: number
           saldo: number
@@ -715,16 +733,20 @@ export type Database = {
         }
         Update: {
           adelanto?: number
+          anulada_at?: string | null
+          anulada_por?: string | null
           cdr_ref?: string | null
           clienta_dni?: string | null
           clienta_id?: string | null
           clienta_nombre?: string
+          corrige_venta_id?: string | null
           created_at?: string
           descuento?: number
           estado_sunat?: string
           fecha?: string
           id?: string
           metodo_pago?: string
+          motivo_anulacion?: string | null
           notas?: string | null
           numero?: number
           saldo?: number
@@ -738,10 +760,24 @@ export type Database = {
         }
         Relationships: [
           {
+            foreignKeyName: "ventas_anulada_por_fkey"
+            columns: ["anulada_por"]
+            isOneToOne: false
+            referencedRelation: "perfiles"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "ventas_clienta_id_fkey"
             columns: ["clienta_id"]
             isOneToOne: false
             referencedRelation: "clientas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ventas_corrige_venta_id_fkey"
+            columns: ["corrige_venta_id"]
+            isOneToOne: true
+            referencedRelation: "ventas"
             referencedColumns: ["id"]
           },
           {
@@ -758,6 +794,42 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      anular_venta: {
+        Args: { p_motivo: string; p_venta_id: string }
+        Returns: {
+          adelanto: number
+          anulada_at: string | null
+          anulada_por: string | null
+          cdr_ref: string | null
+          clienta_dni: string | null
+          clienta_id: string | null
+          clienta_nombre: string
+          corrige_venta_id: string | null
+          created_at: string
+          descuento: number
+          estado_sunat: string
+          fecha: string
+          id: string
+          metodo_pago: string
+          motivo_anulacion: string | null
+          notas: string | null
+          numero: number
+          saldo: number
+          serie: string
+          subtotal: number
+          sunat_error: string | null
+          tipo_comprobante: string
+          total: number
+          updated_at: string
+          usuario_id: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "ventas"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       es_staff_activo: { Args: never; Returns: boolean }
       numero_comprobante: {
         Args: { p_numero: number; p_serie: string }
@@ -767,16 +839,20 @@ export type Database = {
         Args: { p_items: Json; p_venta: Json }
         Returns: {
           adelanto: number
+          anulada_at: string | null
+          anulada_por: string | null
           cdr_ref: string | null
           clienta_dni: string | null
           clienta_id: string | null
           clienta_nombre: string
+          corrige_venta_id: string | null
           created_at: string
           descuento: number
           estado_sunat: string
           fecha: string
           id: string
           metodo_pago: string
+          motivo_anulacion: string | null
           notas: string | null
           numero: number
           saldo: number

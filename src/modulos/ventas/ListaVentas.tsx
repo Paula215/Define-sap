@@ -6,7 +6,7 @@ import { Boton } from '@/componentes/Boton'
 import { CampoTexto, CampoSelect } from '@/componentes/Campos'
 import { Cargando } from '@/componentes/Cargando'
 import { EstadoVacio } from '@/componentes/EstadoVacio'
-import { BadgeSunat } from '@/componentes/Badge'
+import { BadgeEstadoVenta } from '@/componentes/Badge'
 import { fechaHora, money, numeroComprobante } from '@/lib/formato'
 import { listarVentas, METODOS_PAGO, type FiltrosVentas } from './api'
 
@@ -102,7 +102,9 @@ export function ListaVentas() {
                   <td className="px-4 py-3 text-xs">{fechaHora(v.fecha)}</td>
                   <td className="px-4 py-3">{v.clienta_nombre}</td>
                   <td className="hidden px-4 py-3 text-xs sm:table-cell">{v.metodo_pago}</td>
-                  <td className="px-4 py-3 text-right font-medium">
+                  <td
+                    className={`px-4 py-3 text-right font-medium ${v.anulada_at ? 'text-plomo/40 line-through' : ''}`}
+                  >
                     {money(v.total)}
                     {Number(v.saldo) > 0 && (
                       <span className="block text-xs font-normal text-amber-700">
@@ -111,7 +113,7 @@ export function ListaVentas() {
                     )}
                   </td>
                   <td className="px-4 py-3">
-                    <BadgeSunat estado={v.estado_sunat} />
+                    <BadgeEstadoVenta estado_sunat={v.estado_sunat} anulada_at={v.anulada_at} />
                   </td>
                 </tr>
               ))}

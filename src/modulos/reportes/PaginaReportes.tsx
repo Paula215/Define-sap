@@ -40,7 +40,7 @@ export function PaginaReportes() {
 
   const { data: ventas, isPending } = useQuery({
     queryKey: ['reportes', filtros],
-    queryFn: () => listarVentas(filtros),
+    queryFn: () => listarVentas({ ...filtros, sin_anuladas: true }),
   })
 
   const { data: servicios } = useQuery({

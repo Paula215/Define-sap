@@ -8,7 +8,17 @@ import { Cargando } from '@/componentes/Cargando'
 import { EstadoVacio } from '@/componentes/EstadoVacio'
 import { fecha, hoyISO, money } from '@/lib/formato'
 import { mensajeError } from '@/lib/errores'
-import { listarEvoluciones, guardarEvolucion, eliminarEvolucion, type Evolucion } from './api'
+import { SelectorFotos } from './SelectorFotos'
+import {
+  listarEvoluciones,
+  guardarEvolucion,
+  eliminarEvolucion,
+  subirFotos,
+  eliminarFotos,
+  type EvolucionConFotos,
+  type FotoEvolucion,
+  type TipoFoto,
+} from './api'
 
 type Borrador = {
   id?: string
@@ -17,7 +27,14 @@ type Borrador = {
   productos: string
   observaciones: string
   presupuesto: string
+  /** Fotos guardadas que siguen en la entrada. */
+  fotos: FotoEvolucion[]
+  /** Fotos guardadas que se quitaron y se borrarán al guardar. */
+  quitadas: FotoEvolucion[]
+  nuevas: Record<TipoFoto, File[]>
 }
+
+const sinFotosNuevas = (): Record<TipoFoto, File[]> => ({ antes: [], despues: [] })
 
 const vacio = (): Borrador => ({
   fecha: hoyISO(),
@@ -25,14 +42,23 @@ const vacio = (): Borrador => ({
   productos: '',
   observaciones: '',
   presupuesto: '',
+  fotos: [],
+  quitadas: [],
+  nuevas: sinFotosNuevas(),
 })
+
+const GRUPOS: { tipo: TipoFoto; titulo: string }[] = [
+  { tipo: 'antes', titulo: 'Antes' },
+  { tipo: 'despues', titulo: 'Después' },
+]
 
 /** Historial de evolución: una entrada por sesión atendida. */
 export function PanelEvoluciones({ clientaId }: { clientaId: string }) {
   const qc = useQueryClient()
   const [borrador, setBorrador] = useState<Borrador | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [porEliminar, setPorEliminar] = useState<Evolucion | null>(null)
+  const [porEliminar, setPorEliminar] = useState<EvolucionConFotos | null>(null)
+  const [fotoAbierta, setFotoAbierta] = useState<FotoEvolucion | null>(null)
 
   const { data: evoluciones, isPending } = useQuery({
     queryKey: ['evoluciones', clientaId],
@@ -41,9 +67,11 @@ export function PanelEvoluciones({ clientaId }: { clientaId: string }) {
 
   const refrescar = () => qc.invalidateQueries({ queryKey: ['evoluciones', clientaId] })
 
+  // Cada paso que termina se descuenta del borrador: si una foto falla y se
+  // reintenta, no se duplica la entrada ni las fotos que ya subieron.
   const guardar = useMutation({
-    mutationFn: (b: Borrador) =>
-      guardarEvolucion({
+    mutationFn: async (b: Borrador) => {
+      const ev = await guardarEvolucion({
         id: b.id,
         clienta_id: clientaId,
         fecha: b.fecha,
@@ -51,7 +79,19 @@ export function PanelEvoluciones({ clientaId }: { clientaId: string }) {
         productos: b.productos.trim() || null,
         observaciones: b.observaciones.trim() || null,
         presupuesto: b.presupuesto === '' ? null : Number(b.presupuesto),
-      }),
+      })
+      setBorrador((prev) => prev && { ...prev, id: ev.id })
+
+      for (const { tipo } of GRUPOS) {
+        if (b.nuevas[tipo].length === 0) continue
+        await subirFotos(clientaId, ev.id, tipo, b.nuevas[tipo])
+        setBorrador((prev) => prev && { ...prev, nuevas: { ...prev.nuevas, [tipo]: [] } })
+      }
+
+      await eliminarFotos(b.quitadas)
+      setBorrador((prev) => prev && { ...prev, quitadas: [] })
+    },
+    onSettled: refrescar,
     onSuccess: () => {
       refrescar()
       setBorrador(null)
@@ -111,6 +151,9 @@ export function PanelEvoluciones({ clientaId }: { clientaId: string }) {
                         productos: ev.productos ?? '',
                         observaciones: ev.observaciones ?? '',
                         presupuesto: ev.presupuesto === null ? '' : String(ev.presupuesto),
+                        fotos: ev.fotos,
+                        quitadas: [],
+                        nuevas: sinFotosNuevas(),
                       })
                     }
                   >
@@ -134,6 +177,35 @@ export function PanelEvoluciones({ clientaId }: { clientaId: string }) {
                   <span className="font-medium">Observaciones: </span>
                   {ev.observaciones}
                 </p>
+              )}
+              {ev.fotos.length > 0 && (
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                  {GRUPOS.map(({ tipo, titulo }) => {
+                    const fotos = ev.fotos.filter((f) => f.tipo === tipo)
+                    if (fotos.length === 0) return null
+                    return (
+                      <div key={tipo}>
+                        <p className="mb-1 text-xs font-medium text-plomo/60 uppercase">{titulo}</p>
+                        <div className="flex flex-wrap gap-2">
+                          {fotos.map((f) => (
+                            <button
+                              key={f.id}
+                              type="button"
+                              onClick={() => setFotoAbierta(f)}
+                              className="h-20 w-20 overflow-hidden rounded-lg"
+                            >
+                              <img
+                                src={f.url}
+                                alt={titulo}
+                                className="h-full w-full object-cover"
+                              />
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
               )}
             </li>
           ))}
@@ -192,6 +264,45 @@ export function PanelEvoluciones({ clientaId }: { clientaId: string }) {
               onChange={(e) => setBorrador({ ...borrador, observaciones: e.target.value })}
             />
 
+            <fieldset className="space-y-3">
+              <legend className="mb-1 text-sm font-semibold tracking-wide text-morado uppercase">
+                Fotos
+              </legend>
+              {GRUPOS.map(({ tipo, titulo }) => (
+                <SelectorFotos
+                  key={tipo}
+                  titulo={titulo}
+                  guardadas={borrador.fotos.filter((f) => f.tipo === tipo)}
+                  nuevas={borrador.nuevas[tipo]}
+                  onAgregar={(archivos) =>
+                    setBorrador({
+                      ...borrador,
+                      nuevas: {
+                        ...borrador.nuevas,
+                        [tipo]: [...borrador.nuevas[tipo], ...archivos],
+                      },
+                    })
+                  }
+                  onQuitarNueva={(i) =>
+                    setBorrador({
+                      ...borrador,
+                      nuevas: {
+                        ...borrador.nuevas,
+                        [tipo]: borrador.nuevas[tipo].filter((_, j) => j !== i),
+                      },
+                    })
+                  }
+                  onQuitarGuardada={(foto) =>
+                    setBorrador({
+                      ...borrador,
+                      fotos: borrador.fotos.filter((f) => f.id !== foto.id),
+                      quitadas: [...borrador.quitadas, foto],
+                    })
+                  }
+                />
+              ))}
+            </fieldset>
+
             <div className="flex justify-end gap-2 pt-2">
               <Boton variante="secundario" type="button" onClick={() => setBorrador(null)}>
                 Cancelar
@@ -211,8 +322,11 @@ export function PanelEvoluciones({ clientaId }: { clientaId: string }) {
         ancho="max-w-md"
       >
         <p className="text-sm">
-          Se eliminará la entrada del <strong>{fecha(porEliminar?.fecha)}</strong>. Esta acción no se
-          puede deshacer.
+          Se eliminará la entrada del <strong>{fecha(porEliminar?.fecha)}</strong>
+          {porEliminar && porEliminar.fotos.length > 0
+            ? ` junto con sus ${porEliminar.fotos.length} foto(s)`
+            : ''}
+          . Esta acción no se puede deshacer.
         </p>
         <div className="mt-5 flex justify-end gap-2">
           <Boton variante="secundario" onClick={() => setPorEliminar(null)}>
@@ -226,6 +340,21 @@ export function PanelEvoluciones({ clientaId }: { clientaId: string }) {
             Eliminar
           </Boton>
         </div>
+      </Modal>
+
+      <Modal
+        abierto={fotoAbierta !== null}
+        titulo={fotoAbierta?.tipo === 'antes' ? 'Antes' : 'Después'}
+        onCerrar={() => setFotoAbierta(null)}
+        ancho="max-w-3xl"
+      >
+        {fotoAbierta && (
+          <img
+            src={fotoAbierta.url}
+            alt=""
+            className="mx-auto max-h-[75vh] w-auto rounded-lg object-contain"
+          />
+        )}
       </Modal>
     </section>
   )

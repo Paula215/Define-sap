@@ -6,13 +6,15 @@ import { Boton } from '@/componentes/Boton'
 import { CampoTexto, CampoSelect, CampoArea } from '@/componentes/Campos'
 import { Aviso } from '@/componentes/Aviso'
 import { Cargando } from '@/componentes/Cargando'
-import { money } from '@/lib/formato'
+import { money, numeroComprobante } from '@/lib/formato'
 import { mensajeError } from '@/lib/errores'
 import { listarServicios, categoriasDe } from '@/modulos/servicios/api'
 import { SelectorClienta } from './SelectorClienta'
 import {
   EMISION_ELECTRONICA_HABILITADA,
   METODOS_PAGO,
+  obtenerEvolucionDeVenta,
+  obtenerVenta,
   registrarVenta,
   type DatosEvolucion,
   type ItemCarrito,
@@ -40,6 +42,48 @@ export function PuntoDeVenta() {
     observaciones: '',
   })
   const [error, setError] = useState<string | null>(null)
+
+  // ?desde=<id>: corrección de una venta anulada. Se copia su detalle y su
+  // anotación en la historia para no volver a armarlas desde cero; al
+  // registrar, esa anotación (con sus fotos) pasa a la venta nueva.
+  const desde = params.get('desde')
+  const [copiada, setCopiada] = useState(false)
+  const { data: origen } = useQuery({
+    queryKey: ['venta', desde],
+    queryFn: () => obtenerVenta(desde!),
+    enabled: Boolean(desde),
+  })
+  const { data: evolucionOrigen, isPending: cargandoEvolucion } = useQuery({
+    queryKey: ['evolucion-venta', desde],
+    queryFn: () => obtenerEvolucionDeVenta(desde!),
+    enabled: Boolean(desde),
+  })
+  const corrige = origen?.anulada_at ? origen.id : null
+
+  if (origen && !cargandoEvolucion && !copiada) {
+    setCopiada(true)
+    if (evolucionOrigen) {
+      setEvolucion({
+        detalle: evolucionOrigen.detalle,
+        productos: evolucionOrigen.productos ?? '',
+        observaciones: evolucionOrigen.observaciones ?? '',
+      })
+    }
+    setCarrito(
+      origen.venta_items.map((i) => ({
+        clave: crypto.randomUUID(),
+        servicio_id: i.servicio_id,
+        descripcion: i.descripcion,
+        precio: Number(i.precio),
+        cantidad: i.cantidad,
+      })),
+    )
+    setClientaId(origen.clienta_id)
+    setClientaNombre(origen.clienta_id ? origen.clienta_nombre : '')
+    setMetodoPago(origen.metodo_pago as MetodoPago)
+    setDescuento(Number(origen.descuento) > 0 ? String(origen.descuento) : '')
+    setNotas(origen.notas ?? '')
+  }
 
   const { data: servicios, isPending } = useQuery({
     queryKey: ['servicios'],
@@ -101,6 +145,7 @@ export function PuntoDeVenta() {
           descuento: desc,
           notas,
           evolucion,
+          corrige_venta_id: corrige,
         },
         carrito,
       ),
@@ -108,6 +153,11 @@ export function PuntoDeVenta() {
       if (venta.clienta_id) {
         qc.invalidateQueries({ queryKey: ['evoluciones', venta.clienta_id] })
         qc.invalidateQueries({ queryKey: ['ventas-clienta', venta.clienta_id] })
+      }
+      if (origen) {
+        // La anotación pudo cambiar de clienta si el error era la clienta.
+        if (origen.clienta_id) qc.invalidateQueries({ queryKey: ['evoluciones', origen.clienta_id] })
+        qc.invalidateQueries({ queryKey: ['correccion', origen.id] })
       }
       navigate(`/ventas/${venta.id}?nueva=1`)
     },
@@ -119,6 +169,17 @@ export function PuntoDeVenta() {
   return (
     <>
       <Encabezado titulo="Nueva venta" descripcion="Registra la atención y emite el comprobante" />
+
+      {origen && (
+        <Aviso tono="info" className="mb-4" titulo="Venta corregida">
+          Se copiaron los datos de {numeroComprobante(origen.serie, origen.numero)}
+          {origen.anulada_at ? ' (anulada)' : ''}. Revísalos, corrige lo que estaba mal y
+          registra: se emitirá un comprobante nuevo.
+          {corrige && evolucionOrigen && (
+            <> Su anotación en la historia, con sus fotos, pasará a la venta nueva.</>
+          )}
+        </Aviso>
+      )}
 
       {error && (
         <Aviso tono="error" className="mb-4">

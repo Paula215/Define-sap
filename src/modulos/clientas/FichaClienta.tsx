@@ -6,7 +6,7 @@ import { Boton } from '@/componentes/Boton'
 import { Modal } from '@/componentes/Modal'
 import { Aviso } from '@/componentes/Aviso'
 import { Cargando } from '@/componentes/Cargando'
-import { BadgeSunat } from '@/componentes/Badge'
+import { BadgeEstadoVenta } from '@/componentes/Badge'
 import { edad, fecha, money, nombreCompleto, numeroComprobante } from '@/lib/formato'
 import { mensajeError } from '@/lib/errores'
 import { obtenerClienta, listarVentasDeClienta, tieneAlertaMedica } from './api'
@@ -124,8 +124,12 @@ export function FichaClienta() {
                           Saldo {money(v.saldo)}
                         </span>
                       )}
-                      <span className="font-medium">{money(v.total)}</span>
-                      <BadgeSunat estado={v.estado_sunat} />
+                      <span
+                        className={`font-medium ${v.anulada_at ? 'text-plomo/40 line-through' : ''}`}
+                      >
+                        {money(v.total)}
+                      </span>
+                      <BadgeEstadoVenta estado_sunat={v.estado_sunat} anulada_at={v.anulada_at} />
                     </span>
                   </li>
                 ))}

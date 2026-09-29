@@ -75,12 +75,16 @@ subtotal desde los ítems ignorando los totales del cliente**, bloquea con `for 
 de `config_negocio`, toma el siguiente número de la serie e inserta venta + ítems. Lo que devuelve
 el RPC es la verdad del comprobante.
 
-La función se creó en `0003` pero se redefinió con `create or replace` en `0005` y `0008`: **la
+La función se creó en `0003` pero se redefinió con `create or replace` en `0005`, `0008`, `0009`,
+`0010`, `0011` y `0013`: **la
 versión vigente es la de la migración más reciente que la contiene**. Para cambiarla, copia esa
 versión completa a una migración nueva — no edites las anteriores.
 
 - `clienta_nombre` y `clienta_dni` son copias tomadas de la ficha al emitir (el navegador no manda
   el DNI); corregir la ficha después no altera comprobantes emitidos. Sin clienta → "Cliente varios".
+- Con clienta, la venta inserta además una evolución en su historia (`0009`–`0011`): detalle,
+  productos y observaciones de `p_venta.evolucion`, el total como `presupuesto` y `venta_id` como
+  enlace. "Cliente varios" no genera evolución.
 - Cobro al contado (`0005`): si `p_venta` no trae `adelanto`, la venta queda pagada y `saldo = 0`.
   El formulario ya no pide adelanto; `adelanto`/`saldo` solo se muestran si una venta antigua los tiene.
 
@@ -88,6 +92,13 @@ versión completa a una migración nueva — no edites las anteriores.
 - Boleta **interna** → serie `INT`, `estado_sunat = 'no_aplica'`. Suma a los ingresos.
 
 Contadores independientes; `unique (tipo_comprobante, serie, numero)` como red de seguridad.
+
+Una venta emitida **nunca se edita ni se borra**. Un error se corrige con `anular_venta(id, motivo)`
+(`0011`): marca `anulada_at`/`anulada_por`/`motivo_anulacion` y conserva el número. La evolución
+enlazada **no se borra** (`0013`: el tratamiento fue real): `/ventas/nueva?desde=<id>` copia venta y
+evolución, y `registrar_venta` con `corrige_venta_id` le pasa esa evolución (con fotos, y a otra
+clienta si ese era el error) a la venta nueva. Cada anulada se corrige una sola vez (`unique`). Los reportes excluyen las anuladas (`sin_anuladas`); la lista de comprobantes las
+muestra tachadas. Solo se anulan internas: las electrónicas requieren comunicación de baja (Fase 2).
 Régimen **Nuevo RUS**: el comprobante muestra monto único, **sin desglose de IGV** — no agregues
 cálculo de impuestos.
 
@@ -102,6 +113,14 @@ registrada no lee nada hasta que alguien la habilite a mano desde el panel de Su
 de salud de las clientas son sensibles: sin sesión no hay lectura posible. `perfiles` tiene políticas propias y un trigger que impide que un usuario se
 cambie `activo` o `rol` a sí mismo — eso solo se hace desde el panel de Supabase.
 
+Las fotos de evolución viven en el bucket **privado** `evolucion-fotos` (ruta
+`<clienta_id>/<evolucion_id>/<uuid>.jpg`), con políticas en `storage.objects` que exigen
+`es_staff_activo()`. Se muestran con URLs firmadas de una hora (`listarEvoluciones`), nunca públicas.
+El navegador las comprime antes de subir (`lib/imagenes.ts`). Postgres no puede borrar archivos del
+bucket: al eliminar una evolución, `clientas/api.ts` lee las rutas antes y borra los archivos
+después. Una clienta con evoluciones o consentimientos no se puede eliminar (`on delete restrict`,
+`0013`): así su historia y sus fotos nunca se van en cascada. `respaldar.sh` respalda tablas, **no** las fotos.
+
 La llave `service_role` **nunca** entra a este repositorio ni al bundle: solo la llave anónima
 (`VITE_SUPABASE_ANON_KEY`) va en el frontend.
 
@@ -111,7 +130,10 @@ La llave `service_role` **nunca** entra a este repositorio ni al bundle: solo la
 `0002_rls.sql` (RLS en bucle sobre el array de tablas) · `0003_funciones.sql` ·
 `0004_datos_iniciales.sql` (config + catálogo de 60 servicios; idempotente, se aplica también en la
 nube) · `0005` venta al contado · `0006` perfil inactivo por defecto · `0007` DNI de la clienta
-(opcional, 8 dígitos, único cuando existe) · `0008` DNI en el comprobante. `seed.sql` es solo local.
+(opcional, 8 dígitos, único cuando existe) · `0008` DNI en el comprobante · `0009` la venta se anota
+en la historia · `0010` con el total como presupuesto · `0011` anulación de ventas · `0012` bucket
+privado `evolucion-fotos` para las fotos del antes y el después · `0013` historial protegido (sin
+borrado en cascada de clientas; la anulación conserva la evolución). `seed.sql` es solo local.
 
 Las migraciones ya aplicadas en producción no se editan: todo cambio va en un archivo nuevo
 numerado en secuencia.

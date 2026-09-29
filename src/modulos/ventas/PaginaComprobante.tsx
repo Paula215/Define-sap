@@ -1,20 +1,31 @@
-import { useQuery } from '@tanstack/react-query'
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Boton } from '@/componentes/Boton'
 import { Aviso } from '@/componentes/Aviso'
 import { Cargando } from '@/componentes/Cargando'
+import { CampoArea } from '@/componentes/Campos'
+import { Modal } from '@/componentes/Modal'
 import { BadgeSunat } from '@/componentes/Badge'
 import { fechaHora, money, numeroComprobante } from '@/lib/formato'
 import { mensajeError } from '@/lib/errores'
-import { obtenerVenta, obtenerConfigNegocio } from './api'
+import { anularVenta, obtenerCorreccion, obtenerVenta, obtenerConfigNegocio } from './api'
 
 export function PaginaComprobante() {
   const { id = '' } = useParams()
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const esNueva = params.get('nueva') === '1'
+  const qc = useQueryClient()
+  const [anulando, setAnulando] = useState(false)
+  const [motivo, setMotivo] = useState('')
+  const [errorAnular, setErrorAnular] = useState<string | null>(null)
 
-  const { data: venta, isPending, error } = useQuery({
+  const {
+    data: venta,
+    isPending,
+    error,
+  } = useQuery({
     queryKey: ['venta', id],
     queryFn: () => obtenerVenta(id),
     enabled: Boolean(id),
@@ -25,10 +36,30 @@ export function PaginaComprobante() {
     queryFn: obtenerConfigNegocio,
   })
 
+  const { data: correccion } = useQuery({
+    queryKey: ['correccion', id],
+    queryFn: () => obtenerCorreccion(id),
+    enabled: Boolean(venta?.anulada_at),
+  })
+
+  const anular = useMutation({
+    mutationFn: () => anularVenta(id, motivo),
+    onSuccess: (v) => {
+      qc.invalidateQueries({ queryKey: ['venta', id] })
+      qc.invalidateQueries({ queryKey: ['ventas'] })
+      qc.invalidateQueries({ queryKey: ['reportes'] })
+      if (v.clienta_id) qc.invalidateQueries({ queryKey: ['ventas-clienta', v.clienta_id] })
+      setAnulando(false)
+      setMotivo('')
+    },
+    onError: (e) => setErrorAnular(mensajeError(e)),
+  })
+
   if (isPending) return <Cargando />
   if (error || !venta) return <Aviso tono="error">{mensajeError(error)}</Aviso>
 
   const electronica = venta.tipo_comprobante === 'electronica'
+  const anulada = venta.anulada_at !== null
 
   return (
     <>
@@ -41,10 +72,53 @@ export function PaginaComprobante() {
             Nueva venta
           </Boton>
         </div>
-        <Boton onClick={() => window.print()}>Imprimir</Boton>
+        <div className="flex flex-wrap gap-2">
+          {/* Las electrónicas se dan de baja ante SUNAT (Fase 2), no desde aquí. */}
+          {!anulada && !electronica && (
+            <Boton
+              variante="secundario"
+              onClick={() => {
+                setErrorAnular(null)
+                setAnulando(true)
+              }}
+            >
+              Anular
+            </Boton>
+          )}
+          <Boton onClick={() => window.print()}>Imprimir</Boton>
+        </div>
       </div>
 
-      {esNueva && (
+      {anulada && (
+        <Aviso tono="error" className="no-imprimir mb-5" titulo="Venta anulada">
+          <p>
+            Anulada el {fechaHora(venta.anulada_at!)}. Motivo: {venta.motivo_anulacion}
+          </p>
+          <p className="mt-1">No suma a los ingresos.</p>
+          {correccion ? (
+            <p className="mt-2">
+              Corregida con{' '}
+              <Link to={`/ventas/${correccion.id}`} className="font-medium underline">
+                {numeroComprobante(correccion.serie, correccion.numero)}
+              </Link>
+              .
+            </p>
+          ) : (
+            <>
+              <p className="mt-1">
+                Su anotación en la historia de la clienta se conserva y pasará a la venta corregida.
+                Si no vas a corregirla (p. ej. se registró dos veces), elimina esa anotación desde
+                la ficha.
+              </p>
+              <Boton className="mt-3" onClick={() => navigate(`/ventas/nueva?desde=${venta.id}`)}>
+                Registrar la venta corregida
+              </Boton>
+            </>
+          )}
+        </Aviso>
+      )}
+
+      {esNueva && !anulada && (
         <Aviso tono="exito" className="no-imprimir mb-5" titulo="Venta registrada">
           {electronica
             ? 'La boleta quedó pendiente de envío a SUNAT. El Agente Define la enviará y el estado se actualizará aquí.'
@@ -65,6 +139,11 @@ export function PaginaComprobante() {
             {electronica ? 'BOLETA DE VENTA ELECTRÓNICA' : 'COMPROBANTE INTERNO'}
           </p>
           <p className="font-mono text-base">{numeroComprobante(venta.serie, venta.numero)}</p>
+          {anulada && (
+            <p className="mt-2 inline-block rounded border-2 border-red-600 px-3 py-0.5 text-base font-bold tracking-widest text-red-600">
+              ANULADO
+            </p>
+          )}
         </header>
 
         <dl className="space-y-1 border-b border-dashed border-gris py-3 text-xs">
@@ -145,6 +224,41 @@ export function PaginaComprobante() {
           </Aviso>
         )}
       </div>
+
+      <Modal abierto={anulando} titulo="Anular venta" onCerrar={() => setAnulando(false)}>
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault()
+            setErrorAnular(null)
+            anular.mutate()
+          }}
+        >
+          {errorAnular && <Aviso tono="error">{errorAnular}</Aviso>}
+          <p className="text-sm text-plomo/80">
+            {numeroComprobante(venta.serie, venta.numero)} quedará marcada como anulada: conserva su
+            número y deja de sumar a los ingresos. Su anotación en la historia de la clienta, con
+            sus fotos, se conserva y pasará a la venta corregida que registres después. Esto no se
+            puede deshacer.
+          </p>
+          <CampoArea
+            etiqueta="Motivo"
+            required
+            rows={2}
+            placeholder="Ej.: se cobró el servicio equivocado"
+            value={motivo}
+            onChange={(e) => setMotivo(e.target.value)}
+          />
+          <div className="flex justify-end gap-2 border-t border-gris pt-4">
+            <Boton variante="secundario" type="button" onClick={() => setAnulando(false)}>
+              Cancelar
+            </Boton>
+            <Boton variante="peligro" type="submit" cargando={anular.isPending}>
+              Anular venta
+            </Boton>
+          </div>
+        </form>
+      </Modal>
     </>
   )
 }
@@ -159,7 +273,9 @@ function Fila({
   destacado?: boolean
 }) {
   return (
-    <div className={`flex justify-between ${destacado ? 'text-base font-bold text-morado' : 'text-xs'}`}>
+    <div
+      className={`flex justify-between ${destacado ? 'text-base font-bold text-morado' : 'text-xs'}`}
+    >
       <dt>{etiqueta}</dt>
       <dd>{valor}</dd>
     </div>

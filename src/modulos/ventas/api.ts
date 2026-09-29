@@ -40,6 +40,8 @@ export type DatosVenta = {
   notas: string
   /** Lo que se anota en la historia de la clienta. Se ignora sin clienta. */
   evolucion: DatosEvolucion
+  /** Venta anulada que esta corrige: su anotación en la historia pasa a esta. */
+  corrige_venta_id: string | null
 }
 
 export type DatosEvolucion = {
@@ -63,6 +65,7 @@ export async function registrarVenta(datos: DatosVenta, items: ItemCarrito[]): P
       descuento: datos.descuento,
       notas: datos.notas,
       evolucion: datos.evolucion,
+      corrige_venta_id: datos.corrige_venta_id,
     },
     p_items: items.map((i) => ({
       servicio_id: i.servicio_id,
@@ -75,12 +78,50 @@ export async function registrarVenta(datos: DatosVenta, items: ItemCarrito[]): P
   return data as unknown as Venta
 }
 
+/**
+ * Anula una venta mal registrada: conserva su número y deja de sumar a los
+ * ingresos. La anotación que generó en la historia de la clienta se conserva
+ * y la toma la venta que la corrija.
+ */
+export async function anularVenta(id: string, motivo: string): Promise<Venta> {
+  const { data, error } = await supabase.rpc('anular_venta', {
+    p_venta_id: id,
+    p_motivo: motivo,
+  })
+  if (error) throw error
+  return data
+}
+
+/** Venta que corrigió a una venta anulada, si ya se registró. */
+export async function obtenerCorreccion(ventaId: string) {
+  const { data, error } = await supabase
+    .from('ventas')
+    .select('id, serie, numero')
+    .eq('corrige_venta_id', ventaId)
+    .maybeSingle()
+  if (error) throw error
+  return data
+}
+
+/** Anotación que una venta generó en la historia, para copiarla al corregirla. */
+export async function obtenerEvolucionDeVenta(ventaId: string) {
+  const { data, error } = await supabase
+    .from('evoluciones')
+    .select('detalle, productos, observaciones')
+    .eq('venta_id', ventaId)
+    .maybeSingle()
+  if (error) throw error
+  return data
+}
+
 export type FiltrosVentas = {
   desde?: string
   hasta?: string
   tipo_comprobante?: 'electronica' | 'interna' | ''
   metodo_pago?: string
   servicio_id?: string
+  /** Los reportes no cuentan las ventas anuladas; la lista de comprobantes sí las muestra. */
+  sin_anuladas?: boolean
 }
 
 /**
@@ -111,6 +152,7 @@ export async function listarVentas(filtros: FiltrosVentas = {}) {
   if (filtros.hasta) q = q.lt('fecha', `${diaSiguiente(filtros.hasta)}T00:00:00${ZONA_PERU}`)
   if (filtros.tipo_comprobante) q = q.eq('tipo_comprobante', filtros.tipo_comprobante)
   if (filtros.metodo_pago) q = q.eq('metodo_pago', filtros.metodo_pago)
+  if (filtros.sin_anuladas) q = q.is('anulada_at', null)
 
   const { data, error } = await q.limit(1000)
   if (error) throw error

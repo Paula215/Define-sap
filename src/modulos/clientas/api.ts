@@ -1,10 +1,25 @@
 import { supabase } from '@/lib/supabase'
+import { comprimirFoto } from '@/lib/imagenes'
 import type { Database } from '@/tipos/database'
 
 export type Clienta = Database['public']['Tables']['clientas']['Row']
 export type ClientaNueva = Database['public']['Tables']['clientas']['Insert']
 export type Evolucion = Database['public']['Tables']['evoluciones']['Row']
 export type EvolucionNueva = Database['public']['Tables']['evoluciones']['Insert']
+export type TipoFoto = 'antes' | 'despues'
+export type FotoEvolucion = {
+  id: string
+  tipo: TipoFoto
+  storage_path: string
+  /** URL firmada de corta duración: el bucket es privado. */
+  url: string
+}
+export type EvolucionConFotos = Evolucion & { fotos: FotoEvolucion[] }
+
+/** Bucket privado de las fotos de evolución (migración 0012). */
+const BUCKET_FOTOS = 'evolucion-fotos'
+/** Vigencia de las URLs firmadas, en segundos. */
+const VIGENCIA_URL = 60 * 60
 
 /**
  * Tope de filas por consulta. El listado completo se trae de una sola vez: con
@@ -19,7 +34,9 @@ export async function listarClientas(busqueda = ''): Promise<Clienta[]> {
   if (texto) {
     // Busca por nombre, apellido, teléfono o DNI.
     const patron = `%${texto}%`
-    q = q.or(`nombre.ilike.${patron},apellido.ilike.${patron},telefono.ilike.${patron},dni.ilike.${patron}`)
+    q = q.or(
+      `nombre.ilike.${patron},apellido.ilike.${patron},telefono.ilike.${patron},dni.ilike.${patron}`,
+    )
   }
   const { data, error } = await q.limit(TOPE_CLIENTAS)
   if (error) throw error
@@ -41,14 +58,37 @@ export async function guardarClienta(clienta: ClientaNueva & { id?: string }) {
   return data
 }
 
-export async function listarEvoluciones(clientaId: string): Promise<Evolucion[]> {
+export async function listarEvoluciones(clientaId: string): Promise<EvolucionConFotos[]> {
   const { data, error } = await supabase
     .from('evoluciones')
-    .select('*')
+    .select('*, evolucion_fotos(id, tipo, storage_path, created_at)')
     .eq('clienta_id', clientaId)
     .order('fecha', { ascending: false })
+    .order('created_at', { referencedTable: 'evolucion_fotos' })
   if (error) throw error
-  return data
+
+  // Una sola llamada firma las URLs de todas las fotos de la clienta.
+  const rutas = data.flatMap((ev) => ev.evolucion_fotos.map((f) => f.storage_path))
+  const urls = new Map<string, string>()
+  if (rutas.length > 0) {
+    const { data: firmadas, error: errorFirma } = await supabase.storage
+      .from(BUCKET_FOTOS)
+      .createSignedUrls(rutas, VIGENCIA_URL)
+    if (errorFirma) throw errorFirma
+    for (const f of firmadas) if (f.path && f.signedUrl) urls.set(f.path, f.signedUrl)
+  }
+
+  return data.map(({ evolucion_fotos, ...ev }) => ({
+    ...ev,
+    fotos: evolucion_fotos
+      .filter((f) => urls.has(f.storage_path))
+      .map((f) => ({
+        id: f.id,
+        tipo: f.tipo as TipoFoto,
+        storage_path: f.storage_path,
+        url: urls.get(f.storage_path)!,
+      })),
+  }))
 }
 
 export async function guardarEvolucion(evolucion: EvolucionNueva & { id?: string }) {
@@ -60,16 +100,82 @@ export async function guardarEvolucion(evolucion: EvolucionNueva & { id?: string
   return data
 }
 
+/** Elimina la entrada y sus fotos (la base no puede borrar archivos del bucket). */
 export async function eliminarEvolucion(id: string) {
+  const { data: fotos, error: errorFotos } = await supabase
+    .from('evolucion_fotos')
+    .select('storage_path')
+    .eq('evolucion_id', id)
+  if (errorFotos) throw errorFotos
+
   const { error } = await supabase.from('evoluciones').delete().eq('id', id)
   if (error) throw error
+
+  await borrarArchivosDeFotos(fotos.map((f) => f.storage_path))
+}
+
+/**
+ * Comprime y sube fotos a una entrada de evolución. Si falla el registro en la
+ * tabla, borra los archivos ya subidos para no dejar fotos sueltas.
+ */
+export async function subirFotos(
+  clientaId: string,
+  evolucionId: string,
+  tipo: TipoFoto,
+  archivos: File[],
+) {
+  const subidas: string[] = []
+  try {
+    for (const archivo of archivos) {
+      const foto = await comprimirFoto(archivo)
+      const ruta = `${clientaId}/${evolucionId}/${crypto.randomUUID()}.jpg`
+      const { error } = await supabase.storage
+        .from(BUCKET_FOTOS)
+        .upload(ruta, foto, { contentType: 'image/jpeg' })
+      if (error) throw error
+      subidas.push(ruta)
+    }
+
+    if (subidas.length > 0) {
+      const { error } = await supabase
+        .from('evolucion_fotos')
+        .insert(subidas.map((ruta) => ({ evolucion_id: evolucionId, tipo, storage_path: ruta })))
+      if (error) throw error
+    }
+  } catch (e) {
+    await borrarArchivosDeFotos(subidas)
+    throw e
+  }
+}
+
+export async function eliminarFotos(fotos: Pick<FotoEvolucion, 'id' | 'storage_path'>[]) {
+  if (fotos.length === 0) return
+  const { error } = await supabase
+    .from('evolucion_fotos')
+    .delete()
+    .in(
+      'id',
+      fotos.map((f) => f.id),
+    )
+  if (error) throw error
+  await borrarArchivosDeFotos(fotos.map((f) => f.storage_path))
+}
+
+/**
+ * Borra archivos del bucket. Se llama después de borrar sus filas: si esto
+ * fallara quedaría un archivo huérfano (invisible en la app), no una foto rota.
+ */
+export async function borrarArchivosDeFotos(rutas: string[]) {
+  if (rutas.length === 0) return
+  const { error } = await supabase.storage.from(BUCKET_FOTOS).remove(rutas)
+  if (error) console.error('No se pudieron borrar archivos de fotos', rutas, error)
 }
 
 /** Comprobantes emitidos a una clienta, para mostrarlos en su ficha. */
 export async function listarVentasDeClienta(clientaId: string) {
   const { data, error } = await supabase
     .from('ventas')
-    .select('id, fecha, serie, numero, tipo_comprobante, total, saldo, estado_sunat')
+    .select('id, fecha, serie, numero, tipo_comprobante, total, saldo, estado_sunat, anulada_at')
     .eq('clienta_id', clientaId)
     .order('fecha', { ascending: false })
   if (error) throw error
