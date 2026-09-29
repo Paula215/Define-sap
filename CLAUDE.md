@@ -18,7 +18,13 @@ npm run lint                # oxlint
 npx supabase start          # Postgres + Auth + Studio en Docker (aplica migraciones y seed)
 npx supabase db reset       # recrea la base local desde migraciones + seed
 npx supabase gen types typescript --local > src/tipos/database.ts
+npx supabase db push        # aplica migraciones pendientes a producción (proyecto enlazado)
+./respaldar.sh [destino]    # respalda los DATOS de producción (default ~/Define-respaldos/)
 ```
+
+`respaldar.sh` necesita `npx supabase login`; escribe datos personales de clientas, así que el
+destino nunca debe estar dentro del repositorio. Producción: frontend en Vercel (`vercel.json`
+reescribe todo a `/index.html`), base en Supabase; `seed.sql` no se aplica en la nube.
 
 No hay framework de pruebas configurado. `npm run build` es la única verificación automática:
 corre el typecheck completo, así que úsalo para validar cambios.
@@ -63,11 +69,20 @@ al enfocar la ventana.
 ### Emisión de comprobantes — la regla central
 
 El correlativo y los montos **nunca** se calculan en el navegador. `registrarVenta()` llama al RPC
-`registrar_venta(p_venta, p_items)` (`supabase/migrations/0003_funciones.sql`), que en una sola
-transacción: verifica `es_staff_activo()`, valida cantidades/descuento/adelanto, **recalcula el
+`registrar_venta(p_venta, p_items)`, que en una sola
+transacción: verifica `es_staff_activo()`, valida cantidades/descuento, **recalcula el
 subtotal desde los ítems ignorando los totales del cliente**, bloquea con `for update` la fila única
 de `config_negocio`, toma el siguiente número de la serie e inserta venta + ítems. Lo que devuelve
 el RPC es la verdad del comprobante.
+
+La función se creó en `0003` pero se redefinió con `create or replace` en `0005` y `0008`: **la
+versión vigente es la de la migración más reciente que la contiene**. Para cambiarla, copia esa
+versión completa a una migración nueva — no edites las anteriores.
+
+- `clienta_nombre` y `clienta_dni` son copias tomadas de la ficha al emitir (el navegador no manda
+  el DNI); corregir la ficha después no altera comprobantes emitidos. Sin clienta → "Cliente varios".
+- Cobro al contado (`0005`): si `p_venta` no trae `adelanto`, la venta queda pagada y `saldo = 0`.
+  El formulario ya no pide adelanto; `adelanto`/`saldo` solo se muestran si una venta antigua los tiene.
 
 - Boleta **electrónica** → serie `B001`, `estado_sunat = 'pendiente'` (la envía el Agente Define, Fase 2).
 - Boleta **interna** → serie `INT`, `estado_sunat = 'no_aplica'`. Suma a los ingresos.
@@ -83,8 +98,8 @@ Cualquier validación de venta nueva va en la función SQL, no solo en el formul
 RLS activo en las 14 tablas con una política única `staff_total` que exige `es_staff_activo()`
 (perfil existente y `activo = true`). **Un perfil nuevo nace con `activo = false`** (migración
 `0006`): el trigger `crear_perfil_para_usuario` no fija el campo, así que una cuenta recién
-registrada no lee nada hasta que alguien la habilite a mano desde el panel de Supabase. Los datos de salud de las clientas son sensibles: sin sesión
-no hay lectura posible. `perfiles` tiene políticas propias y un trigger que impide que un usuario se
+registrada no lee nada hasta que alguien la habilite a mano desde el panel de Supabase. Los datos
+de salud de las clientas son sensibles: sin sesión no hay lectura posible. `perfiles` tiene políticas propias y un trigger que impide que un usuario se
 cambie `activo` o `rol` a sí mismo — eso solo se hace desde el panel de Supabase.
 
 La llave `service_role` **nunca** entra a este repositorio ni al bundle: solo la llave anónima
@@ -95,12 +110,17 @@ La llave `service_role` **nunca** entra a este repositorio ni al bundle: solo la
 `0001_esquema.sql` (tablas, índices, triggers `updated_at` aplicados en bucle) ·
 `0002_rls.sql` (RLS en bucle sobre el array de tablas) · `0003_funciones.sql` ·
 `0004_datos_iniciales.sql` (config + catálogo de 60 servicios; idempotente, se aplica también en la
-nube). `seed.sql` es solo local.
+nube) · `0005` venta al contado · `0006` perfil inactivo por defecto · `0007` DNI de la clienta
+(opcional, 8 dígitos, único cuando existe) · `0008` DNI en el comprobante. `seed.sql` es solo local.
+
+Las migraciones ya aplicadas en producción no se editan: todo cambio va en un archivo nuevo
+numerado en secuencia.
 
 El esquema ya incluye las tablas de las fases 2–4 (`citas`, `recordatorios`, `evolucion_fotos`,
 `consentimientos`, `paquetes`, `paquete_consumos`, `insumos`, `movimientos_insumo`) con su RLS: al
-implementar esas fases no hacen falta migraciones destructivas. Si agregas una tabla, añádela a los
-dos arrays en bucle de `0001` y `0002`, o se quedará sin `updated_at` ni RLS.
+implementar esas fases no hacen falta migraciones destructivas. Si agregas una tabla, su migración
+debe activarle RLS con la política `staff_total` y el trigger `updated_at` (los bucles de `0001` y
+`0002` ya no vuelven a correr en producción), y hay que sumarla al array `TABLAS` de `respaldar.sh`.
 
 ## Convenciones de UI
 

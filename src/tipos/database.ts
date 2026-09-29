@@ -97,6 +97,7 @@ export type Database = {
           correo: string | null
           created_at: string
           distrito: string | null
+          dni: string | null
           enfermedades: string | null
           fecha_nacimiento: string | null
           fecha_registro: string
@@ -115,6 +116,7 @@ export type Database = {
           correo?: string | null
           created_at?: string
           distrito?: string | null
+          dni?: string | null
           enfermedades?: string | null
           fecha_nacimiento?: string | null
           fecha_registro?: string
@@ -133,6 +135,7 @@ export type Database = {
           correo?: string | null
           created_at?: string
           distrito?: string | null
+          dni?: string | null
           enfermedades?: string | null
           fecha_nacimiento?: string | null
           fecha_registro?: string
@@ -667,6 +670,7 @@ export type Database = {
         Row: {
           adelanto: number
           cdr_ref: string | null
+          clienta_dni: string | null
           clienta_id: string | null
           clienta_nombre: string
           created_at: string
@@ -689,6 +693,7 @@ export type Database = {
         Insert: {
           adelanto?: number
           cdr_ref?: string | null
+          clienta_dni?: string | null
           clienta_id?: string | null
           clienta_nombre: string
           created_at?: string
@@ -711,6 +716,7 @@ export type Database = {
         Update: {
           adelanto?: number
           cdr_ref?: string | null
+          clienta_dni?: string | null
           clienta_id?: string | null
           clienta_nombre?: string
           created_at?: string
@@ -762,6 +768,7 @@ export type Database = {
         Returns: {
           adelanto: number
           cdr_ref: string | null
+          clienta_dni: string | null
           clienta_id: string | null
           clienta_nombre: string
           created_at: string

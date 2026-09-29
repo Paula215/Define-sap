@@ -76,6 +76,12 @@ export function PaginaComprobante() {
             <dt className="text-plomo/60">Clienta</dt>
             <dd className="text-right">{venta.clienta_nombre}</dd>
           </div>
+          {venta.clienta_dni && (
+            <div className="flex justify-between">
+              <dt className="text-plomo/60">DNI</dt>
+              <dd>{venta.clienta_dni}</dd>
+            </div>
+          )}
           <div className="flex justify-between">
             <dt className="text-plomo/60">Pago</dt>
             <dd>{venta.metodo_pago}</dd>

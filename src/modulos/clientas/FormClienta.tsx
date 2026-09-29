@@ -19,6 +19,7 @@ export function FormClienta({ clienta, onGuardado, onCancelar }: Props) {
   const [f, setF] = useState({
     nombre: clienta?.nombre ?? '',
     apellido: clienta?.apellido ?? '',
+    dni: clienta?.dni ?? '',
     fecha_nacimiento: clienta?.fecha_nacimiento ?? '',
     lugar_nacimiento: clienta?.lugar_nacimiento ?? '',
     servicio_ingreso: clienta?.servicio_ingreso ?? '',
@@ -40,6 +41,7 @@ export function FormClienta({ clienta, onGuardado, onCancelar }: Props) {
         id: clienta?.id,
         nombre: f.nombre.trim(),
         apellido: f.apellido.trim(),
+        dni: f.dni.trim() || null,
         fecha_nacimiento: f.fecha_nacimiento || null,
         lugar_nacimiento: f.lugar_nacimiento.trim() || null,
         servicio_ingreso: f.servicio_ingreso.trim() || null,
@@ -56,7 +58,13 @@ export function FormClienta({ clienta, onGuardado, onCancelar }: Props) {
       qc.invalidateQueries({ queryKey: ['clienta', c.id] })
       onGuardado(c)
     },
-    onError: (e) => setError(mensajeError(e)),
+    onError: (e) =>
+      setError(
+        // El DNI es la única columna única de clientas.
+        (e as { code?: string }).code === '23505'
+          ? 'Ya hay una clienta registrada con ese DNI.'
+          : mensajeError(e),
+      ),
   })
 
   return (
@@ -75,6 +83,15 @@ export function FormClienta({ clienta, onGuardado, onCancelar }: Props) {
         <div className="grid gap-4 sm:grid-cols-2">
           <CampoTexto etiqueta="Nombre" required value={f.nombre} onChange={set('nombre')} />
           <CampoTexto etiqueta="Apellidos" value={f.apellido} onChange={set('apellido')} />
+          <CampoTexto
+            etiqueta="DNI"
+            inputMode="numeric"
+            maxLength={8}
+            pattern="[0-9]{8}"
+            title="El DNI tiene 8 dígitos."
+            value={f.dni}
+            onChange={set('dni')}
+          />
           <CampoTexto
             etiqueta="Fecha de nacimiento"
             type="date"

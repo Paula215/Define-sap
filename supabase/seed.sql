@@ -33,6 +33,14 @@ from auth.users u
 where u.email in ('recepcion@define.pe', 'duena@define.pe')
 on conflict do nothing;
 
+-- Desde 0006 un perfil nace con activo = false. En la nube se habilita a mano
+-- desde el panel; aquí se habilitan los de desarrollo para poder trabajar.
+update public.perfiles p
+   set activo = true
+  from auth.users u
+ where u.id = p.id
+   and u.email in ('recepcion@define.pe', 'duena@define.pe');
+
 -- Sin clientas de ejemplo: el estudio trabaja con su padrón real, que se carga
 -- aparte desde el registro histórico. Inventar fichas aquí solo las mezclaba
 -- con las de verdad y había que volver a borrarlas.

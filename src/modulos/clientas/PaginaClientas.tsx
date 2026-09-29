@@ -31,7 +31,7 @@ export function PaginaClientas() {
 
       <div className="mb-4">
         <CampoTexto
-          placeholder="Buscar por nombre, apellido o teléfono…"
+          placeholder="Buscar por nombre, apellido, teléfono o DNI…"
           value={busqueda}
           onChange={(e) => setBusqueda(e.target.value)}
         />

@@ -82,6 +82,7 @@ export function FichaClienta() {
           <section className="rounded-xl border border-gris bg-white p-4">
             <h2 className="mb-3 font-display text-lg text-morado">Datos</h2>
             <dl className="space-y-2 text-sm">
+              <Dato etiqueta="DNI" valor={clienta.dni} />
               <Dato etiqueta="Teléfono" valor={clienta.telefono} />
               <Dato etiqueta="Correo" valor={clienta.correo} />
               <Dato etiqueta="Distrito" valor={clienta.distrito} />

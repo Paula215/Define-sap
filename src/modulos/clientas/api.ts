@@ -17,9 +17,9 @@ export async function listarClientas(busqueda = ''): Promise<Clienta[]> {
   let q = supabase.from('clientas').select('*').order('nombre')
   const texto = busqueda.trim()
   if (texto) {
-    // Busca por nombre, apellido o teléfono.
+    // Busca por nombre, apellido, teléfono o DNI.
     const patron = `%${texto}%`
-    q = q.or(`nombre.ilike.${patron},apellido.ilike.${patron},telefono.ilike.${patron}`)
+    q = q.or(`nombre.ilike.${patron},apellido.ilike.${patron},telefono.ilike.${patron},dni.ilike.${patron}`)
   }
   const { data, error } = await q.limit(TOPE_CLIENTAS)
   if (error) throw error
