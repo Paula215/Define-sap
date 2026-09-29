@@ -81,7 +81,9 @@ Cualquier validación de venta nueva va en la función SQL, no solo en el formul
 ### Seguridad
 
 RLS activo en las 14 tablas con una política única `staff_total` que exige `es_staff_activo()`
-(perfil existente y `activo = true`). Los datos de salud de las clientas son sensibles: sin sesión
+(perfil existente y `activo = true`). **Un perfil nuevo nace con `activo = false`** (migración
+`0006`): el trigger `crear_perfil_para_usuario` no fija el campo, así que una cuenta recién
+registrada no lee nada hasta que alguien la habilite a mano desde el panel de Supabase. Los datos de salud de las clientas son sensibles: sin sesión
 no hay lectura posible. `perfiles` tiene políticas propias y un trigger que impide que un usuario se
 cambie `activo` o `rol` a sí mismo — eso solo se hace desde el panel de Supabase.
 
