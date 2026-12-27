@@ -384,6 +384,14 @@ deno_version = 2
 # [edge_runtime.secrets]
 # secret_key = "env(SECRET_VALUE)"
 
+# Sin verificación automática de JWT porque también la llama el cron: la función
+# exige por su cuenta la clave del cron o la sesión de un usuario activo.
+[functions.procesar-citas]
+enabled = true
+verify_jwt = false
+import_map = "./functions/procesar-citas/deno.json"
+entrypoint = "./functions/procesar-citas/index.ts"
+
 [analytics]
 enabled = true
 port = 54327

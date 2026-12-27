@@ -5,10 +5,11 @@ import { Encabezado } from '@/componentes/Layout'
 import { Boton } from '@/componentes/Boton'
 import { CampoTexto, CampoSelect } from '@/componentes/Campos'
 import { Cargando } from '@/componentes/Cargando'
+import { Aviso } from '@/componentes/Aviso'
 import { EstadoVacio } from '@/componentes/EstadoVacio'
 import { BadgeEstadoVenta } from '@/componentes/Badge'
 import { fechaHora, money, numeroComprobante } from '@/lib/formato'
-import { listarVentas, METODOS_PAGO, type FiltrosVentas } from './api'
+import { listarVentas, METODOS_PAGO, TOPE_VENTAS, type FiltrosVentas } from './api'
 
 export function ListaVentas() {
   const [filtros, setFiltros] = useState<FiltrosVentas>({})
@@ -67,6 +68,13 @@ export function ListaVentas() {
           ))}
         </CampoSelect>
       </div>
+
+      {ventas && ventas.length >= TOPE_VENTAS && (
+        <Aviso tono="alerta" className="mb-4">
+          Se muestran los {TOPE_VENTAS} comprobantes más recientes. Usa las fechas para ver los
+          anteriores.
+        </Aviso>
+      )}
 
       {isPending ? (
         <Cargando />

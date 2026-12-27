@@ -14,6 +14,7 @@ const MENSAJES_AUTH: Record<string, string> = {
 const MENSAJES_PG: Record<string, string> = {
   '23505': 'Ya existe un registro con esos datos.',
   '23503': 'No se puede eliminar: hay información asociada a este registro.',
+  '23514': 'Hay un dato fuera del rango permitido. Revisa los valores ingresados.',
   '42501': 'No tienes permiso para realizar esta acción.',
   'PGRST301': 'Tu sesión expiró. Vuelve a iniciar sesión.',
 }

@@ -38,10 +38,13 @@ export type Database = {
         Row: {
           clienta_id: string | null
           clienta_nombre: string
+          clienta_telefono: string | null
           created_at: string
           duracion_min: number
           estado: string
           fecha: string
+          gcal_error: string | null
+          gcal_estado: string
           gcal_event_id: string | null
           hora: string
           id: string
@@ -53,10 +56,13 @@ export type Database = {
         Insert: {
           clienta_id?: string | null
           clienta_nombre: string
+          clienta_telefono?: string | null
           created_at?: string
           duracion_min?: number
           estado?: string
           fecha: string
+          gcal_error?: string | null
+          gcal_estado?: string
           gcal_event_id?: string | null
           hora: string
           id?: string
@@ -68,10 +74,13 @@ export type Database = {
         Update: {
           clienta_id?: string | null
           clienta_nombre?: string
+          clienta_telefono?: string | null
           created_at?: string
           duracion_min?: number
           estado?: string
           fecha?: string
+          gcal_error?: string | null
+          gcal_estado?: string
           gcal_event_id?: string | null
           hora?: string
           id?: string
@@ -162,6 +171,7 @@ export type Database = {
           ruc: string
           serie_boleta: string
           serie_interna: string
+          texto_consentimiento: string
           updated_at: string
         }
         Insert: {
@@ -175,6 +185,7 @@ export type Database = {
           ruc?: string
           serie_boleta?: string
           serie_interna?: string
+          texto_consentimiento?: string
           updated_at?: string
         }
         Update: {
@@ -188,37 +199,47 @@ export type Database = {
           ruc?: string
           serie_boleta?: string
           serie_interna?: string
+          texto_consentimiento?: string
           updated_at?: string
         }
         Relationships: []
       }
       consentimientos: {
         Row: {
+          clienta_dni: string | null
           clienta_id: string
+          clienta_nombre: string
           created_at: string
           fecha: string
           firma_path: string
           id: string
           texto: string
           updated_at: string
+          usuario_id: string | null
         }
         Insert: {
+          clienta_dni?: string | null
           clienta_id: string
+          clienta_nombre?: string
           created_at?: string
           fecha?: string
           firma_path: string
           id?: string
           texto: string
           updated_at?: string
+          usuario_id?: string | null
         }
         Update: {
+          clienta_dni?: string | null
           clienta_id?: string
+          clienta_nombre?: string
           created_at?: string
           fecha?: string
           firma_path?: string
           id?: string
           texto?: string
           updated_at?: string
+          usuario_id?: string | null
         }
         Relationships: [
           {
@@ -226,6 +247,13 @@ export type Database = {
             columns: ["clienta_id"]
             isOneToOne: false
             referencedRelation: "clientas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "consentimientos_usuario_id_fkey"
+            columns: ["usuario_id"]
+            isOneToOne: false
+            referencedRelation: "perfiles"
             referencedColumns: ["id"]
           },
         ]
@@ -321,6 +349,7 @@ export type Database = {
       }
       insumos: {
         Row: {
+          activo: boolean
           categoria: string | null
           created_at: string
           id: string
@@ -331,6 +360,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          activo?: boolean
           categoria?: string | null
           created_at?: string
           id?: string
@@ -341,6 +371,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          activo?: boolean
           categoria?: string | null
           created_at?: string
           id?: string
@@ -361,8 +392,10 @@ export type Database = {
           insumo_id: string
           lote: string | null
           motivo: string | null
+          stock_resultante: number | null
           tipo: string
           updated_at: string
+          usuario_id: string | null
           vencimiento: string | null
           venta_id: string | null
         }
@@ -374,8 +407,10 @@ export type Database = {
           insumo_id: string
           lote?: string | null
           motivo?: string | null
+          stock_resultante?: number | null
           tipo: string
           updated_at?: string
+          usuario_id?: string | null
           vencimiento?: string | null
           venta_id?: string | null
         }
@@ -387,8 +422,10 @@ export type Database = {
           insumo_id?: string
           lote?: string | null
           motivo?: string | null
+          stock_resultante?: number | null
           tipo?: string
           updated_at?: string
+          usuario_id?: string | null
           vencimiento?: string | null
           venta_id?: string | null
         }
@@ -398,6 +435,13 @@ export type Database = {
             columns: ["insumo_id"]
             isOneToOne: false
             referencedRelation: "insumos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "movimientos_insumo_usuario_id_fkey"
+            columns: ["usuario_id"]
+            isOneToOne: false
+            referencedRelation: "perfiles"
             referencedColumns: ["id"]
           },
           {
@@ -552,6 +596,7 @@ export type Database = {
         Row: {
           cita_id: string
           created_at: string
+          enviado_at: string | null
           error: string | null
           estado: string
           id: string
@@ -563,6 +608,7 @@ export type Database = {
         Insert: {
           cita_id: string
           created_at?: string
+          enviado_at?: string | null
           error?: string | null
           estado?: string
           id?: string
@@ -574,6 +620,7 @@ export type Database = {
         Update: {
           cita_id?: string
           created_at?: string
+          enviado_at?: string | null
           error?: string | null
           estado?: string
           id?: string
@@ -830,10 +877,42 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      celular_de_cita: {
+        Args: { p_cita: Database["public"]["Tables"]["citas"]["Row"] }
+        Returns: string
+      }
       es_staff_activo: { Args: never; Returns: boolean }
+      invocar_procesar_citas: { Args: never; Returns: undefined }
       numero_comprobante: {
         Args: { p_numero: number; p_serie: string }
         Returns: string
+      }
+      registrar_movimiento: {
+        Args: {
+          p_cantidad: number
+          p_insumo_id: string
+          p_lote?: string
+          p_motivo?: string
+          p_tipo: string
+          p_vencimiento?: string
+        }
+        Returns: {
+          activo: boolean
+          categoria: string | null
+          created_at: string
+          id: string
+          nombre: string
+          stock: number
+          stock_minimo: number
+          unidad: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "insumos"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       registrar_venta: {
         Args: { p_items: Json; p_venta: Json }
@@ -873,6 +952,18 @@ export type Database = {
       }
       show_limit: { Args: never; Returns: number }
       show_trgm: { Args: { "": string }; Returns: string[] }
+      tomar_recordatorios: {
+        Args: { p_limite?: number }
+        Returns: {
+          clienta_nombre: string
+          fecha: string
+          hora: string
+          id: string
+          servicio: string
+          telefono: string
+          tipo: string
+        }[]
+      }
     }
     Enums: {
       [_ in never]: never

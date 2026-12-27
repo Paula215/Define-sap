@@ -150,6 +150,9 @@ export function PuntoDeVenta() {
         carrito,
       ),
     onSuccess: (venta: Venta) => {
+      qc.invalidateQueries({ queryKey: ['ventas'] })
+      qc.invalidateQueries({ queryKey: ['reportes'] })
+      qc.invalidateQueries({ queryKey: ['config-negocio'] })
       if (venta.clienta_id) {
         qc.invalidateQueries({ queryKey: ['evoluciones', venta.clienta_id] })
         qc.invalidateQueries({ queryKey: ['ventas-clienta', venta.clienta_id] })

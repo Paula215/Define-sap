@@ -9,6 +9,8 @@ import { nombreCompleto } from '@/lib/formato'
 type Props = {
   clientaId: string | null
   onSeleccionar: (clienta: { id: string; nombre: string } | null) => void
+  placeholder?: string
+  sinCoincidencias?: string
 }
 
 /**
@@ -16,7 +18,12 @@ type Props = {
  * (atenciones puntuales que no requieren ficha). Si la clienta es nueva, su
  * ficha se crea aquí mismo sin perder la venta en curso.
  */
-export function SelectorClienta({ clientaId, onSeleccionar }: Props) {
+export function SelectorClienta({
+  clientaId,
+  onSeleccionar,
+  placeholder = 'Buscar clienta… (vacío = Cliente varios)',
+  sinCoincidencias = 'Sin coincidencias. La venta saldrá a nombre de «Cliente varios».',
+}: Props) {
   const [busqueda, setBusqueda] = useState('')
   const [abierto, setAbierto] = useState(false)
   const [creando, setCreando] = useState(false)
@@ -58,7 +65,7 @@ export function SelectorClienta({ clientaId, onSeleccionar }: Props) {
         <input
           type="text"
           value={busqueda}
-          placeholder="Buscar clienta… (vacío = Cliente varios)"
+          placeholder={placeholder}
           onChange={(e) => {
             setBusqueda(e.target.value)
             setAbierto(true)
@@ -72,7 +79,7 @@ export function SelectorClienta({ clientaId, onSeleccionar }: Props) {
           <ul className="absolute z-20 mt-1 max-h-60 w-full overflow-y-auto rounded-lg border border-gris bg-white shadow-lg">
             {!resultados || resultados.length === 0 ? (
               <li className="px-3 py-2 text-sm text-plomo/60">
-                Sin coincidencias. La venta saldrá a nombre de «Cliente varios».
+                {sinCoincidencias}
               </li>
             ) : (
               resultados.map((c) => (

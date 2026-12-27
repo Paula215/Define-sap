@@ -140,11 +140,30 @@ function diaSiguiente(dia: string): string {
   return `${siguiente.getFullYear()}-${mes}-${fecha}`
 }
 
+/** Máximo de filas que entrega la API por consulta (max_rows). */
+export const TOPE_VENTAS = 1000
+
+/** Trae todas las ventas del periodo, por tandas: un total recortado sería un error. */
+export async function listarTodasLasVentas(filtros: FiltrosVentas = {}) {
+  const todas: VentaConItems[] = []
+  for (let desde = 0; ; desde += TOPE_VENTAS) {
+    const { filas, hayMas } = await traerVentas(filtros, desde)
+    todas.push(...filas)
+    if (!hayMas) return todas
+  }
+}
+
+/** Las ventas más recientes, hasta TOPE_VENTAS. */
 export async function listarVentas(filtros: FiltrosVentas = {}) {
+  return (await traerVentas(filtros, 0)).filas
+}
+
+async function traerVentas(filtros: FiltrosVentas, desde: number) {
   let q = supabase
     .from('ventas')
     .select('*, venta_items(id, descripcion, precio, cantidad, subtotal, servicio_id)')
     .order('fecha', { ascending: false })
+    .order('id')
 
   // El límite superior es exclusivo (00:00 del día siguiente) para no perder
   // las ventas de los últimos segundos del día.
@@ -154,18 +173,22 @@ export async function listarVentas(filtros: FiltrosVentas = {}) {
   if (filtros.metodo_pago) q = q.eq('metodo_pago', filtros.metodo_pago)
   if (filtros.sin_anuladas) q = q.is('anulada_at', null)
 
-  const { data, error } = await q.limit(1000)
+  const { data, error } = await q.range(desde, desde + TOPE_VENTAS - 1)
   if (error) throw error
+  const hayMas = data.length === TOPE_VENTAS
 
   // El filtro por servicio se aplica sobre los ítems ya traídos: son pocas
   // ventas por periodo y así se evita una consulta anidada en PostgREST.
   if (filtros.servicio_id) {
-    return data.filter((v) => v.venta_items.some((i) => i.servicio_id === filtros.servicio_id))
+    return {
+      filas: data.filter((v) => v.venta_items.some((i) => i.servicio_id === filtros.servicio_id)),
+      hayMas,
+    }
   }
-  return data
+  return { filas: data, hayMas }
 }
 
-export type VentaConItems = Awaited<ReturnType<typeof listarVentas>>[number]
+export type VentaConItems = Awaited<ReturnType<typeof traerVentas>>['filas'][number]
 
 export async function obtenerVenta(id: string) {
   const { data, error } = await supabase

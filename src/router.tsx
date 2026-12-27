@@ -8,6 +8,9 @@ import { ListaVentas } from '@/modulos/ventas/ListaVentas'
 import { PaginaComprobante } from '@/modulos/ventas/PaginaComprobante'
 import { PaginaClientas } from '@/modulos/clientas/PaginaClientas'
 import { FichaClienta } from '@/modulos/clientas/FichaClienta'
+import { PaginaConsentimiento } from '@/modulos/consentimientos/PaginaConsentimiento'
+import { PaginaCitas } from '@/modulos/citas/PaginaCitas'
+import { PaginaInventario } from '@/modulos/inventario/PaginaInventario'
 import { PaginaServicios } from '@/modulos/servicios/PaginaServicios'
 import { PaginaConfiguracion } from '@/modulos/configuracion/PaginaConfiguracion'
 import { Cargando } from '@/componentes/Cargando'
@@ -31,6 +34,9 @@ export const router = createBrowserRouter([
           { path: 'ventas/:id', element: <PaginaComprobante /> },
           { path: 'clientas', element: <PaginaClientas /> },
           { path: 'clientas/:id', element: <FichaClienta /> },
+          { path: 'consentimientos/:id', element: <PaginaConsentimiento /> },
+          { path: 'citas', element: <PaginaCitas /> },
+          { path: 'inventario', element: <PaginaInventario /> },
           { path: 'servicios', element: <PaginaServicios /> },
           {
             path: 'reportes',

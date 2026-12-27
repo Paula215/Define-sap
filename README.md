@@ -3,7 +3,7 @@
 Sistema web para **Define — Belleza Integral** (San Borja, Lima): punto de venta con boletas
 electrónicas y internas, fichas de clientas con historial clínico, y reportes de ingresos.
 
-Estado actual: **Fase 1 — Núcleo en la nube** (ver [Fases](#fases)).
+Estado actual: **Fases 1, 3 y 4 construidas**; falta el envío a SUNAT (ver [Fases](#fases)).
 
 ---
 
@@ -74,7 +74,8 @@ src/
   lib/          cliente de Supabase, formatos de Perú, traducción de errores
   auth/         sesión, ruta protegida, pantalla de ingreso
   componentes/  layout y piezas de UI compartidas
-  modulos/      ventas · clientas · servicios · reportes · configuracion
+  modulos/      ventas · citas · clientas · paquetes · consentimientos · inventario · servicios ·
+                reportes · configuracion
   tipos/        database.ts (generado desde el esquema)
 ```
 
@@ -112,7 +113,7 @@ duplicados aunque dos cajas emitan al mismo tiempo.
    npx supabase link --project-ref <ref-del-proyecto>
    npx supabase db push
    ```
-   `db push` aplica las 4 migraciones, incluido el catálogo de servicios. `seed.sql` **no** se
+   `db push` aplica todas las migraciones, incluido el catálogo de servicios. `seed.sql` **no** se
    aplica en la nube.
 3. Crear los 2 usuarios desde *Authentication → Users* del panel de Supabase.
 4. Activar los **backups automáticos** del proyecto.
@@ -126,14 +127,57 @@ duplicados aunque dos cajas emitan al mismo tiempo.
 
 ---
 
+## Citas, Google Calendar y WhatsApp
+
+La base de datos decide qué hay que enviar (triggers de la migración `0014`) y la Edge Function
+`procesar-citas` lo envía. La llaman la app al guardar una cita y un cron cada 5 minutos. Sin
+credenciales las citas funcionan igual: lo pendiente queda en cola y la app lo indica. Cada
+integración se activa por separado, cuando están **todas** sus variables.
+
+1. Copiar `supabase/functions/.env.example` a `supabase/functions/.env` y completarlo.
+   - **Google:** cliente OAuth con la API de Calendar habilitada y un *refresh token* de la cuenta
+     del estudio con el permiso `https://www.googleapis.com/auth/calendar.events`. La app OAuth
+     debe estar publicada («En producción»): en modo de prueba el token vence a los 7 días.
+   - **WhatsApp:** formato de la Cloud API de Meta (`POST {base}/{phone_number_id}/messages`). Un
+     proveedor con otro formato, como Twilio, requiere adaptar `whatsapp.ts`. Las tres plantillas
+     deben tener las mismas cuatro variables: `{{1}}` nombre, `{{2}}` servicio, `{{3}}` fecha,
+     `{{4}}` hora.
+2. Publicar la función y sus secretos:
+   ```bash
+   npx supabase secrets set --env-file supabase/functions/.env
+   npx supabase functions deploy procesar-citas
+   ```
+3. Activar el cron: en el *SQL Editor* de Supabase, con el mismo valor de `CRON_SECRET`:
+   ```sql
+   select vault.create_secret('https://<ref>.supabase.co/functions/v1/procesar-citas', 'procesar_citas_url');
+   select vault.create_secret('<CRON_SECRET>', 'cron_secret');
+   ```
+4. En **Configuración → Integraciones** ambas deben figurar como «Configurado».
+
+Reglas de los recordatorios: confirmación al reservar, 24 h y 3 h antes. Mover la cita o cambiar la clienta vuelve a
+avisar; cancelarla los detiene. Uno que falla se reintenta a mano desde la cita. «Enviado» significa
+que WhatsApp aceptó el mensaje, no que la clienta lo leyó.
+
+## Pruebas
+
+```bash
+npx supabase test db   # reglas de la base: citas, paquetes, inventario, consentimientos
+npm run build          # typecheck de toda la app
+```
+
+Para actualizar un proyecto ya publicado: primero `npx supabase db push`, después el frontend. La
+versión nueva de la app usa tablas y columnas que crean las migraciones `0014` a `0017`.
+
+---
+
 ## Fases
 
 | Fase | Alcance | Estado |
 |---|---|---|
 | 1 | Ventas (electrónica/interna), clientas, evoluciones, servicios, reportes | ✅ Completa |
 | 2 | Agente Define: archivos planos del SFS, envío a SUNAT, lectura del CDR, Resumen Diario | Pendiente |
-| 3 | Citas + Google Calendar + recordatorios por WhatsApp | Pendiente |
-| 4 | Fotos antes/después, consentimientos firmados, paquetes, inventario | Pendiente |
+| 3 | Citas + Google Calendar + recordatorios por WhatsApp | ✅ Código listo; faltan credenciales |
+| 4 | Fotos antes/después, consentimientos firmados, paquetes, inventario | ✅ Completa |
 | 5 | Pulido, pruebas, respaldos, capacitación | Pendiente |
 
 Las tablas de las fases 2 a 4 ya existen en el esquema (con su RLS), así que ninguna requerirá
@@ -149,5 +193,5 @@ Estos valores son configuración, no están escritos en el código:
 - **Estructura exacta de los archivos planos del SFS** para Nuevo RUS, validada con la documentación
   vigente y con el contador (bloquea la Fase 2).
 - Número dedicado para **WhatsApp API**, verificación del negocio en Meta y los textos de las 3
-  plantillas de recordatorio (bloquea la Fase 3).
-- **Credenciales de Google** del calendario del estudio (bloquea la Fase 3).
+  plantillas de recordatorio (bloquea el envío automático).
+- **Credenciales de Google** del calendario del estudio (bloquea el envío automático).
