@@ -56,7 +56,10 @@ datos, total = {}, 0
 for tabla in TABLAS:
     filas = []
     while True:
-        tanda = json.loads(pedir(f"/rest/v1/{tabla}?select=*&order=id&limit={TANDA}&offset={len(filas)}"))
+        # Se sigue desde el último id leído, no por posición: si alguien registra
+        # o borra algo durante el respaldo, no se saltan ni se repiten filas.
+        despues = f"&id=gt.{filas[-1]['id']}" if filas else ""
+        tanda = json.loads(pedir(f"/rest/v1/{tabla}?select=*&order=id&limit={TANDA}{despues}"))
         filas += tanda
         if len(tanda) < TANDA:
             break
