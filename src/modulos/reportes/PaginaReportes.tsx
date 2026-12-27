@@ -18,7 +18,12 @@ import { EstadoVacio } from '@/componentes/EstadoVacio'
 import { BadgeSunat } from '@/componentes/Badge'
 import { fecha, money, numeroComprobante } from '@/lib/formato'
 import { listarServicios } from '@/modulos/servicios/api'
-import { listarVentas, METODOS_PAGO, type FiltrosVentas, type VentaConItems } from '@/modulos/ventas/api'
+import {
+  listarTodasLasVentas,
+  METODOS_PAGO,
+  type FiltrosVentas,
+  type VentaConItems,
+} from '@/modulos/ventas/api'
 
 /** Primer día del mes en curso, en formato aaaa-mm-dd. */
 function inicioDeMes(): string {
@@ -40,7 +45,7 @@ export function PaginaReportes() {
 
   const { data: ventas, isPending } = useQuery({
     queryKey: ['reportes', filtros],
-    queryFn: () => listarVentas({ ...filtros, sin_anuladas: true }),
+    queryFn: () => listarTodasLasVentas({ ...filtros, sin_anuladas: true }),
   })
 
   const { data: servicios } = useQuery({

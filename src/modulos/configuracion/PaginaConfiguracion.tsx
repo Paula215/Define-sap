@@ -2,13 +2,14 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Encabezado } from '@/componentes/Layout'
 import { Boton } from '@/componentes/Boton'
-import { CampoTexto } from '@/componentes/Campos'
+import { CampoArea, CampoTexto } from '@/componentes/Campos'
 import { Aviso } from '@/componentes/Aviso'
 import { Cargando } from '@/componentes/Cargando'
 import { supabase } from '@/lib/supabase'
 import { mensajeError } from '@/lib/errores'
 import { useAuth } from '@/auth/contexto'
 import { numeroComprobante } from '@/lib/formato'
+import { estadoIntegraciones } from '@/modulos/citas/api'
 import { obtenerConfigNegocio, type ConfigNegocio } from '@/modulos/ventas/api'
 
 export function PaginaConfiguracion() {
@@ -30,6 +31,8 @@ export function PaginaConfiguracion() {
 
       <div className="max-w-2xl space-y-5">
         <FormNegocio config={config} />
+        <FormConsentimiento config={config} />
+        <Integraciones />
 
         <section className="rounded-xl border border-gris bg-white p-5">
           <h2 className="mb-3 font-display text-lg text-morado">Numeración actual</h2>
@@ -172,5 +175,85 @@ function FormNegocio({ config }: { config: ConfigNegocio }) {
         </div>
       </form>
     </div>
+  )
+}
+
+/** Texto base que propone el formulario de consentimiento. */
+function FormConsentimiento({ config }: { config: ConfigNegocio }) {
+  const qc = useQueryClient()
+  const [texto, setTexto] = useState(config.texto_consentimiento)
+
+  const guardar = useMutation({
+    mutationFn: async () => {
+      const { error } = await supabase
+        .from('config_negocio')
+        .update({ texto_consentimiento: texto.trim() })
+        .eq('id', config.id)
+      if (error) throw error
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['config-negocio'] }),
+  })
+
+  return (
+    <form
+      className="space-y-4 rounded-xl border border-gris bg-white p-5"
+      onSubmit={(e) => {
+        e.preventDefault()
+        guardar.mutate()
+      }}
+    >
+      <h2 className="font-display text-lg text-morado">Consentimiento informado</h2>
+      {guardar.error && <Aviso tono="error">{mensajeError(guardar.error)}</Aviso>}
+      {guardar.isSuccess && texto.trim() === config.texto_consentimiento && (
+        <Aviso tono="exito">Texto guardado. Los consentimientos ya firmados no cambian.</Aviso>
+      )}
+      <CampoArea
+        etiqueta="Texto base"
+        required
+        rows={10}
+        value={texto}
+        onChange={(e) => setTexto(e.target.value)}
+        ayuda="{clienta}, {dni}, {servicio} y {fecha} se completan solos. Es un texto general: hazlo revisar antes de usarlo."
+      />
+      <div className="flex justify-end">
+        <Boton type="submit" cargando={guardar.isPending}>
+          Guardar texto
+        </Boton>
+      </div>
+    </form>
+  )
+}
+
+function Integraciones() {
+  const { data } = useQuery({
+    queryKey: ['integraciones'],
+    queryFn: estadoIntegraciones,
+    staleTime: 10 * 60_000,
+  })
+  const filas = [
+    { nombre: 'Google Calendar', activa: data?.calendario },
+    { nombre: 'Recordatorios por WhatsApp', activa: data?.whatsapp },
+  ]
+
+  return (
+    <section className="rounded-xl border border-gris bg-white p-5">
+      <h2 className="mb-3 font-display text-lg text-morado">Integraciones</h2>
+      <dl className="space-y-2 text-sm">
+        {filas.map((f) => (
+          <div key={f.nombre} className="flex justify-between">
+            <dt className="text-plomo/60">{f.nombre}</dt>
+            <dd className={f.activa ? 'font-medium text-green-700' : 'text-amber-800'}>
+              {!data ? 'Consultando…' : f.activa ? 'Configurado' : 'Sin configurar'}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {data && !(data.calendario && data.whatsapp) && (
+        <p className="mt-3 text-xs text-plomo/60">
+          Las citas funcionan igual. Lo pendiente se envía cuando se carguen las credenciales en el
+          servidor (ver el README del proyecto).
+        </p>
+      )}
+    </section>
   )
 }

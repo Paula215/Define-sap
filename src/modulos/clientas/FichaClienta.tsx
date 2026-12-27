@@ -9,6 +9,9 @@ import { Cargando } from '@/componentes/Cargando'
 import { BadgeEstadoVenta } from '@/componentes/Badge'
 import { edad, fecha, money, nombreCompleto, numeroComprobante } from '@/lib/formato'
 import { mensajeError } from '@/lib/errores'
+import { PanelCitas } from '@/modulos/citas/PanelCitas'
+import { PanelPaquetes } from '@/modulos/paquetes/PanelPaquetes'
+import { PanelConsentimientos } from '@/modulos/consentimientos/PanelConsentimientos'
 import { obtenerClienta, listarVentasDeClienta, tieneAlertaMedica } from './api'
 import { FormClienta } from './FormClienta'
 import { PanelEvoluciones } from './PanelEvoluciones'
@@ -104,6 +107,10 @@ export function FichaClienta() {
             )}
           </section>
 
+          <PanelCitas clientaId={clienta.id} />
+          <PanelPaquetes clientaId={clienta.id} />
+          <PanelConsentimientos clienta={clienta} />
+
           <section className="rounded-xl border border-gris bg-white p-4">
             <h2 className="mb-3 font-display text-lg text-morado">Comprobantes</h2>
             {!ventas || ventas.length === 0 ? (
@@ -137,13 +144,6 @@ export function FichaClienta() {
             )}
           </section>
 
-          <section className="rounded-xl border border-dashed border-gris bg-white/60 p-4 text-sm text-plomo/55">
-            <p className="font-medium text-plomo/70">Próximamente</p>
-            <p className="mt-1">
-              Fotos antes/después, consentimientos firmados, paquetes y próximas citas se incorporan en
-              las siguientes fases.
-            </p>
-          </section>
         </div>
 
         <div className="lg:col-span-2">

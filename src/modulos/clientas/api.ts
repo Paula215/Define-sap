@@ -30,10 +30,12 @@ export const TOPE_CLIENTAS = 1000
 
 export async function listarClientas(busqueda = ''): Promise<Clienta[]> {
   let q = supabase.from('clientas').select('*').order('nombre')
-  const texto = busqueda.trim()
-  if (texto) {
-    // Busca por nombre, apellido, teléfono o DNI.
-    const patron = `%${texto}%`
+  // Cada palabra debe aparecer en el nombre, apellido, teléfono o DNI: así
+  // «Ana Pérez» encuentra a la clienta aunque estén en columnas distintas. Se
+  // quitan los signos que PostgREST interpreta como parte del filtro.
+  const palabras = busqueda.replace(/[,()"\\%*]/g, ' ').split(/\s+/).filter(Boolean)
+  for (const palabra of palabras) {
+    const patron = `%${palabra}%`
     q = q.or(
       `nombre.ilike.${patron},apellido.ilike.${patron},telefono.ilike.${patron},dni.ilike.${patron}`,
     )

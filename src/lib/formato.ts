@@ -54,10 +54,45 @@ function parsearFecha(valor: string): Date {
 
 /** Fecha de hoy en formato "aaaa-mm-dd" según la hora local. */
 export function hoyISO(): string {
-  const d = new Date()
+  return aISO(new Date())
+}
+
+function aISO(d: Date): string {
   const mes = String(d.getMonth() + 1).padStart(2, '0')
   const dia = String(d.getDate()).padStart(2, '0')
   return `${d.getFullYear()}-${mes}-${dia}`
+}
+
+/** Suma días a una fecha "aaaa-mm-dd". */
+export function sumarDias(dia: string, dias: number): string {
+  const d = parsearFecha(dia)
+  d.setDate(d.getDate() + dias)
+  return aISO(d)
+}
+
+/** Lunes de la semana a la que pertenece la fecha. */
+export function lunesDe(dia: string): string {
+  return sumarDias(dia, -((parsearFecha(dia).getDay() + 6) % 7))
+}
+
+/** "2026-09-20" → "domingo, 20 de septiembre" */
+export function fechaLarga(dia: string): string {
+  return new Intl.DateTimeFormat('es-PE', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  }).format(parsearFecha(dia))
+}
+
+/** "2026-09-20" → "dom" */
+export function diaCorto(dia: string): string {
+  return new Intl.DateTimeFormat('es-PE', { weekday: 'short' }).format(parsearFecha(dia))
+}
+
+/** "15:30:00" → "3:30 p. m." */
+export function hora(valor: string): string {
+  const [h, m] = valor.split(':').map(Number)
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'a. m.' : 'p. m.'}`
 }
 
 /** Edad cumplida a partir de la fecha de nacimiento. */

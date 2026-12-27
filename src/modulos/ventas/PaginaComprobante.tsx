@@ -192,7 +192,8 @@ export function PaginaComprobante() {
             <Fila etiqueta="Descuento" valor={`- ${money(venta.descuento)}`} />
           )}
           <Fila etiqueta="TOTAL" valor={money(venta.total)} destacado />
-          {Number(venta.adelanto) > 0 && (
+          {/* Al contado, adelanto = total y saldo = 0: no hay nada que detallar. */}
+          {Number(venta.saldo) > 0 && (
             <>
               <Fila etiqueta="Adelanto" valor={`- ${money(venta.adelanto)}`} />
               <Fila etiqueta="Saldo pendiente" valor={money(venta.saldo)} destacado />

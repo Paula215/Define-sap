@@ -1,17 +1,42 @@
-import { NavLink, Outlet } from 'react-router-dom'
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '@/auth/contexto'
+import { estaBajo, listarInsumos } from '@/modulos/inventario/api'
 
 const MODULOS = [
   { a: '/ventas/nueva', icono: '🧾', texto: 'Nueva venta' },
-  { a: '/ventas', icono: '📄', texto: 'Comprobantes' },
+  { a: '/citas', icono: '📅', texto: 'Citas' },
   { a: '/clientas', icono: '👩', texto: 'Clientas' },
+  { a: '/ventas', icono: '📄', texto: 'Comprobantes' },
+  { a: '/inventario', icono: '📦', texto: 'Inventario' },
   { a: '/servicios', icono: '💅', texto: 'Servicios' },
   { a: '/reportes', icono: '📊', texto: 'Reportes' },
   { a: '/configuracion', icono: '⚙️', texto: 'Configuración' },
 ]
 
+/** Los primeros van fijos en la barra del celular; el resto, detrás de «Más». */
+const FIJOS = 4
+
 export function Layout() {
   const { perfil, cerrarSesion } = useAuth()
+  const { pathname } = useLocation()
+  const [masAbierto, setMasAbierto] = useState(false)
+
+  const { data: insumos } = useQuery({ queryKey: ['insumos'], queryFn: listarInsumos })
+  const porReponer = (insumos ?? []).filter(estaBajo).length
+  const globo = (ruta: string) =>
+    ruta === '/inventario' && porReponer > 0 ? (
+      <span
+        className="ml-auto rounded-full bg-red-600 px-1.5 text-xs leading-5 text-white"
+        title={`${porReponer} insumo(s) por reponer`}
+      >
+        {porReponer}
+      </span>
+    ) : null
+
+  const extras = MODULOS.slice(FIJOS)
+  const enExtras = pathname !== '/ventas/nueva' && extras.some((m) => pathname.startsWith(m.a))
 
   return (
     <div className="min-h-screen bg-hueso">
@@ -36,6 +61,7 @@ export function Layout() {
             >
               <span aria-hidden>{m.icono}</span>
               {m.texto}
+              {globo(m.a)}
             </NavLink>
           ))}
         </nav>
@@ -64,13 +90,40 @@ export function Layout() {
         <Outlet />
       </main>
 
+      {/* Módulos que no entran en la barra — celular */}
+      {masAbierto && (
+        <div
+          className="no-imprimir fixed inset-0 z-20 bg-black/40 lg:hidden"
+          onClick={() => setMasAbierto(false)}
+        >
+          <nav className="absolute inset-x-0 bottom-0 space-y-1 rounded-t-2xl bg-white px-4 pt-4 pb-24">
+            {extras.map((m) => (
+              <NavLink
+                key={m.a}
+                to={m.a}
+                className={({ isActive }) =>
+                  `flex items-center gap-3 rounded-lg px-3 py-3 font-medium ${
+                    isActive ? 'bg-lila text-morado' : 'text-plomo'
+                  }`
+                }
+              >
+                <span aria-hidden>{m.icono}</span>
+                {m.texto}
+                {globo(m.a)}
+              </NavLink>
+            ))}
+          </nav>
+        </div>
+      )}
+
       {/* Navegación inferior — celular */}
       <nav className="no-imprimir fixed inset-x-0 bottom-0 z-30 flex border-t border-gris bg-white lg:hidden">
-        {MODULOS.slice(0, 5).map((m) => (
+        {MODULOS.slice(0, FIJOS).map((m) => (
           <NavLink
             key={m.a}
             to={m.a}
             end={m.a === '/ventas'}
+            onClick={() => setMasAbierto(false)}
             className={({ isActive }) =>
               `flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] ${
                 isActive ? 'text-morado' : 'text-plomo/60'
@@ -83,6 +136,22 @@ export function Layout() {
             {m.texto}
           </NavLink>
         ))}
+        <button
+          type="button"
+          aria-expanded={masAbierto}
+          onClick={() => setMasAbierto(!masAbierto)}
+          className={`relative flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] ${
+            masAbierto || enExtras ? 'text-morado' : 'text-plomo/60'
+          }`}
+        >
+          <span className="text-lg" aria-hidden>
+            ☰
+          </span>
+          Más
+          {porReponer > 0 && (
+            <span className="absolute top-2 right-1/3 h-2 w-2 rounded-full bg-red-600" />
+          )}
+        </button>
       </nav>
     </div>
   )
