@@ -1,7 +1,7 @@
 -- Recordatorios y marca de sincronización de las citas (0014).
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(20);
+select plan(25);
 
 -- Se trabaja como recepción, con RLS activo.
 select set_config('request.jwt.claims',
@@ -71,6 +71,34 @@ select is(pg_temp.estados('00000000-0000-0000-0000-0000000000a1'),
   '24h=pendiente 3h=pendiente confirmacion=pendiente', 'reprogramar vuelve a confirmar');
 select is((select gcal_estado from citas where id = '00000000-0000-0000-0000-0000000000a1'),
   'pendiente', 'reprogramar resincroniza');
+
+-- Cambiar a quién se avisa, sin mover la hora (0017). Cada caso parte de una
+-- confirmación ya enviada.
+insert into clientas (id, nombre, telefono) values
+  ('00000000-0000-0000-0000-0000000000c2', 'Rosa', '911111111'),
+  ('00000000-0000-0000-0000-0000000000c3', 'Hija de Rosa', '911111111');
+insert into citas (id, clienta_nombre, clienta_telefono, fecha, hora)
+values ('00000000-0000-0000-0000-0000000000b1', 'Rosa', '+51 911 111 111',
+        pg_temp.lima('3 days')::date, '10:00');
+create function pg_temp.tras(p_cambio text) returns text language plpgsql as $$
+begin
+  update recordatorios set estado = 'enviado'
+   where tipo = 'confirmacion' and cita_id = '00000000-0000-0000-0000-0000000000b1';
+  execute 'update citas set ' || p_cambio || $q$ where id = '00000000-0000-0000-0000-0000000000b1'$q$;
+  return (select estado from recordatorios
+           where tipo = 'confirmacion' and cita_id = '00000000-0000-0000-0000-0000000000b1');
+end;
+$$;
+select is(pg_temp.tras($$clienta_id = '00000000-0000-0000-0000-0000000000c2', clienta_telefono = null$$),
+  'enviado', 'crearle la ficha a la misma persona no repite la confirmación');
+select is(pg_temp.tras($$clienta_id = '00000000-0000-0000-0000-0000000000c1'$$),
+  'pendiente', 'otra clienta recibe su confirmación');
+select is(pg_temp.tras($$clienta_id = '00000000-0000-0000-0000-0000000000c2'$$),
+  'pendiente', 'y al volver a cambiarla, también');
+select is(pg_temp.tras($$clienta_id = '00000000-0000-0000-0000-0000000000c3'$$),
+  'pendiente', 'otra ficha con el mismo teléfono también se confirma');
+select is(pg_temp.tras($$clienta_id = null, clienta_nombre = 'Rosa', clienta_telefono = '922222222'$$),
+  'pendiente', 'corregir el celular reenvía la confirmación');
 
 -- La cola solo la usa la Edge Function
 select throws_ok('select * from tomar_recordatorios()', '42501', null, 'la app no puede tomar la cola');

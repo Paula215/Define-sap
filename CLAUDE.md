@@ -110,7 +110,7 @@ Cualquier validación de venta nueva va en la función SQL, no solo en el formul
 
 ### Citas y recordatorios
 
-El trigger `programar_recordatorios` (`0014`) crea, mueve o cancela los recordatorios y
+El trigger `programar_recordatorios` (`0014`, vigente en `0017`) crea, mueve o cancela los recordatorios y
 `preparar_cita` marca `gcal_estado = 'pendiente'`: el frontend solo guarda la cita. La Edge Function
 `supabase/functions/procesar-citas` envía lo pendiente; la llaman la app (`procesarPendientes()`) y
 pg_cron cada 5 min (`invocar_procesar_citas`, URL y clave en Vault). Es idempotente:
@@ -157,7 +157,7 @@ nube) · `0005` venta al contado · `0006` perfil inactivo por defecto · `0007`
 en la historia · `0010` con el total como presupuesto · `0011` anulación de ventas · `0012` bucket
 privado `evolucion-fotos` para las fotos del antes y el después · `0013` historial protegido (sin
 borrado en cascada de clientas; la anulación conserva la evolución) · `0014` citas, recordatorios y
-cron · `0015` paquetes e inventario · `0016` consentimientos. `seed.sql` es solo local.
+cron · `0015` paquetes e inventario · `0016` consentimientos · `0017` confirmar al cambiar la clienta. `seed.sql` es solo local.
 
 Las migraciones ya aplicadas en producción no se editan: todo cambio va en un archivo nuevo
 numerado en secuencia.

@@ -154,7 +154,7 @@ integración se activa por separado, cuando están **todas** sus variables.
    ```
 4. En **Configuración → Integraciones** ambas deben figurar como «Configurado».
 
-Reglas de los recordatorios: confirmación al reservar, 24 h y 3 h antes. Mover la cita vuelve a
+Reglas de los recordatorios: confirmación al reservar, 24 h y 3 h antes. Mover la cita o cambiar la clienta vuelve a
 avisar; cancelarla los detiene. Uno que falla se reintenta a mano desde la cita. «Enviado» significa
 que WhatsApp aceptó el mensaje, no que la clienta lo leyó.
 
@@ -166,7 +166,7 @@ npm run build          # typecheck de toda la app
 ```
 
 Para actualizar un proyecto ya publicado: primero `npx supabase db push`, después el frontend. La
-versión nueva de la app usa tablas y columnas que crean las migraciones `0014` a `0016`.
+versión nueva de la app usa tablas y columnas que crean las migraciones `0014` a `0017`.
 
 ---
 

@@ -877,6 +877,10 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      celular_de_cita: {
+        Args: { p_cita: Database["public"]["Tables"]["citas"]["Row"] }
+        Returns: string
+      }
       es_staff_activo: { Args: never; Returns: boolean }
       invocar_procesar_citas: { Args: never; Returns: undefined }
       numero_comprobante: {
