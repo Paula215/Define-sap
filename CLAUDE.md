@@ -15,19 +15,21 @@ fechas `dd/mm/aaaa`.
 npm run dev                 # Vite en http://localhost:5173
 npm run build               # tsc -b (typecheck) + build de producción
 npm run lint                # oxlint
+npx supabase test db        # pruebas pgTAP de supabase/tests/
 npx supabase start          # Postgres + Auth + Studio en Docker (aplica migraciones y seed)
 npx supabase db reset       # recrea la base local desde migraciones + seed
 npx supabase gen types typescript --local > src/tipos/database.ts
 npx supabase db push        # aplica migraciones pendientes a producción (proyecto enlazado)
-./respaldar.sh [destino]    # respalda los DATOS de producción (default ~/Define-respaldos/)
+./respaldar.sh [destino]    # respalda datos, fotos y firmas de producción (default ~/Define-respaldos/)
 ```
 
 `respaldar.sh` necesita `npx supabase login`; escribe datos personales de clientas, así que el
 destino nunca debe estar dentro del repositorio. Producción: frontend en Vercel (`vercel.json`
 reescribe todo a `/index.html`), base en Supabase; `seed.sql` no se aplica en la nube.
 
-No hay framework de pruebas configurado. `npm run build` es la única verificación automática:
-corre el typecheck completo, así que úsalo para validar cambios.
+Las reglas de la base se prueban con pgTAP (`supabase/tests/`, `npx supabase test db`); el frontend
+no tiene pruebas: valídalo con `npm run build`, que corre el typecheck completo. Sin `.env.local` el
+build pasa pero el bundle sale vacío (`lib/supabase.ts` lanza y todo lo demás se descarta).
 
 **Después de tocar `supabase/migrations/`**: `npx supabase db reset` y luego regenerar
 `src/tipos/database.ts`. Si no se regeneran los tipos, el build falla — todos los tipos del
@@ -62,7 +64,9 @@ importan funciones de `api.ts` y las envuelven con TanStack Query.
 
 Claves de query en uso: `['perfil', id]`, `['clientas', busqueda]`, `['clienta', id]`,
 `['evoluciones', clientaId]`, `['servicios']`, `['ventas', filtros]`, `['venta', id]`,
-`['ventas-clienta', id]`, `['reportes', filtros]`, `['config-negocio']`. Tras una mutación se
+`['ventas-clienta', id]`, `['reportes', filtros]`, `['config-negocio']`, `['citas', desde, hasta]`,
+`['citas-clienta', id]`, `['integraciones']`, `['paquetes', clientaId]`,
+`['consentimientos', clientaId]`, `['insumos']`, `['movimientos', insumoId]`. Tras una mutación se
 invalidan explícitamente. Defaults globales en `App.tsx`: `staleTime` 30 s, `retry` 1, sin refetch
 al enfocar la ventana.
 
@@ -104,6 +108,25 @@ cálculo de impuestos.
 
 Cualquier validación de venta nueva va en la función SQL, no solo en el formulario.
 
+### Citas y recordatorios
+
+El trigger `programar_recordatorios` (`0014`) crea, mueve o cancela los recordatorios y
+`preparar_cita` marca `gcal_estado = 'pendiente'`: el frontend solo guarda la cita. La Edge Function
+`supabase/functions/procesar-citas` envía lo pendiente; la llaman la app (`procesarPendientes()`) y
+pg_cron cada 5 min (`invocar_procesar_citas`, URL y clave en Vault). Es idempotente:
+`tomar_recordatorios()` entrega cada recordatorio una sola vez (`enviando`) y el id del evento de
+Google es el de la cita sin guiones. No copies las notas de la cita a Google: pueden traer datos de
+salud. La función exige `x-cron-secret` o la sesión de un usuario activo (`verify_jwt = false`).
+
+### Paquetes, inventario y consentimientos
+
+- `sesiones_usadas` y `estado` del paquete los llevan triggers (`0015`): para usar una sesión se
+  inserta en `paquete_consumos`; para devolverla se borra esa fila.
+- El stock solo cambia con el RPC `registrar_movimiento`. `authenticated` no tiene permiso de
+  escribir `insumos.stock` ni `movimientos_insumo`. En un ajuste se manda lo contado.
+- Un consentimiento firmado no se edita ni se borra (sin permisos de update/delete, `0016`). La firma
+  vive en el bucket privado `consentimientos`; el texto base, en `config_negocio`.
+
 ### Seguridad
 
 RLS activo en las 14 tablas con una política única `staff_total` que exige `es_staff_activo()`
@@ -119,7 +142,7 @@ Las fotos de evolución viven en el bucket **privado** `evolucion-fotos` (ruta
 El navegador las comprime antes de subir (`lib/imagenes.ts`). Postgres no puede borrar archivos del
 bucket: al eliminar una evolución, `clientas/api.ts` lee las rutas antes y borra los archivos
 después. Una clienta con evoluciones o consentimientos no se puede eliminar (`on delete restrict`,
-`0013`): así su historia y sus fotos nunca se van en cascada. `respaldar.sh` respalda tablas, **no** las fotos.
+`0013`): así su historia y sus fotos nunca se van en cascada. `respaldar.sh` baja también las fotos y las firmas.
 
 La llave `service_role` **nunca** entra a este repositorio ni al bundle: solo la llave anónima
 (`VITE_SUPABASE_ANON_KEY`) va en el frontend.
@@ -133,7 +156,8 @@ nube) · `0005` venta al contado · `0006` perfil inactivo por defecto · `0007`
 (opcional, 8 dígitos, único cuando existe) · `0008` DNI en el comprobante · `0009` la venta se anota
 en la historia · `0010` con el total como presupuesto · `0011` anulación de ventas · `0012` bucket
 privado `evolucion-fotos` para las fotos del antes y el después · `0013` historial protegido (sin
-borrado en cascada de clientas; la anulación conserva la evolución). `seed.sql` es solo local.
+borrado en cascada de clientas; la anulación conserva la evolución) · `0014` citas, recordatorios y
+cron · `0015` paquetes e inventario · `0016` consentimientos. `seed.sql` es solo local.
 
 Las migraciones ya aplicadas en producción no se editan: todo cambio va en un archivo nuevo
 numerado en secuencia.
@@ -155,12 +179,15 @@ debe activarle RLS con la política `staff_total` y el trigger `updated_at` (los
 - Impresión: el comprobante se imprime con `window.print()`. Las clases `no-imprimir` y
   `solo-impresion` (definidas en `index.css`) controlan qué sale en papel; el chrome de la app
   (Layout, Encabezado, barras de acción) lleva `no-imprimir`.
-- Layout responsive: barra lateral en escritorio, barra inferior en celular (los 5 primeros módulos).
+- Layout responsive: barra lateral en escritorio, barra inferior en celular (los 4 primeros módulos
+  y «Más» con el resto).
 - Recharts se carga con `lazy()` solo en `/reportes` para no engordar el bundle inicial.
 - Las fechas `date` de Postgres se parsean como fecha local en `lib/formato.ts`; no uses
   `new Date("2026-09-20")` directamente o el día se corre por UTC-5.
 
 ## Estado del proyecto
 
-Fase 1 (ventas, clientas, evoluciones, servicios, reportes) completa. Fases 2–5 pendientes y
-bloqueadas por datos del negocio, no por código — ver la sección "Fases" del `README.md`.
+Fases 1, 3 y 4 construidas. Google Calendar y WhatsApp esperan credenciales del negocio. La Fase 2
+(Agente Define, SUNAT) no está empezada: no asumas el formato de los archivos planos del SFS, tiene
+que confirmarlo el negocio con su contador. Mientras tanto `EMISION_ELECTRONICA_HABILITADA` sigue en
+`false` — ver la sección "Fases" del `README.md`.
